@@ -1,0 +1,19 @@
+{
+  "name": "Planejador Lunar — Oort Brasil",
+  "short_name": "Lua Oort",
+  "description": "Planeje fotos da Lua e do Sol atrás de objetos terrestres. Mapa, azimute, altitude, alinhamentos e realidade aumentada. Por Oort Brasil.",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A0D14",
+  "theme_color": "#0A0D14",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["photo", "utilities", "navigation"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

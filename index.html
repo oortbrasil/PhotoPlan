@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0A0D14" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Lua Oort" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="description" content="Planejador de fotografia lunar e solar — descubra onde e quando a Lua nasce atrás do seu objeto. Por Oort Brasil." />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png" />
+<title>Planejador Lunar · Oort Brasil</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#0A0D14;
+    --surface: rgba(17, 23, 37, 0.74);
+    --surface-solid:#111725;
+    --surface-2: rgba(30, 39, 58, 0.6);
+    --line: rgba(255,255,255,0.10);
+    --line-strong: rgba(255,255,255,0.18);
+    --txt:#EDF1F7;
+    --muted:#8A94A6;
+    --moon:#F2C14E;      /* Lua */
+    --moon-anti:#5FD0E0; /* direção oposta à Lua (sombra) */
+    --sun:#FF8A3D;       /* Sol */
+    --sun-anti:#A78BFA;  /* direção oposta ao Sol */
+    --link:#7FB2FF;      /* linha observador→alvo */
+    --danger:#FF6B6B;
+    --ok:#4ADE80;
+    --blur: blur(18px) saturate(140%);
+    --shadow: 0 12px 40px rgba(0,0,0,0.45);
+    --r: 16px;
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; height:100%; }
+  body{
+    font-family:'Inter', system-ui, -apple-system, sans-serif;
+    background:var(--bg); color:var(--txt);
+    overflow:hidden; overscroll-behavior:none;
+  }
+  h1,h2,h3,.display{ font-family:'Space Grotesk', 'Inter', sans-serif; }
+
+  #app{ position:fixed; inset:0; }
+
+  /* ===== MAPA / AR ===== */
+  #map{ position:absolute; inset:0; background:#05070c; }
+  .leaflet-container{ background:#05070c; }
+  .leaflet-control-attribution{
+    background:rgba(10,13,20,0.6)!important; color:#66707f!important;
+    font-size:9px!important; backdrop-filter: blur(6px);
+  }
+  .leaflet-control-attribution a{ color:#8695ab!important; }
+  .leaflet-bar a{ background:var(--surface-solid)!important; color:var(--txt)!important; border-color:var(--line)!important;}
+
+  /* ===== HEADER ===== */
+  header{
+    position:absolute; top:0; left:0; right:0; z-index:1200;
+    padding: calc(10px + var(--safe-t)) 12px 10px;
+    display:flex; align-items:center; gap:10px;
+    background:linear-gradient(180deg, rgba(10,13,20,0.92) 0%, rgba(10,13,20,0.55) 70%, rgba(10,13,20,0) 100%);
+    pointer-events:none;
+  }
+  header > *{ pointer-events:auto; }
+  .brand{ display:flex; align-items:center; gap:10px; min-width:0; }
+  .brand img{ height:34px; width:auto; display:block; filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
+  .brand .brand-fallback{
+    height:34px; padding:0 12px; display:flex; align-items:center; justify-content:center;
+    font-family:'Space Grotesk'; font-weight:700; letter-spacing:2px; font-size:15px;
+    color:#0A0D14; border-radius:9px;
+    background:linear-gradient(135deg,var(--moon),#e0a63a);
+  }
+  .titles{ line-height:1.05; min-width:0; }
+  .titles .t1{ font-family:'Space Grotesk'; font-weight:600; font-size:14px; letter-spacing:.2px; white-space:nowrap; }
+  .titles .t2{ font-size:10.5px; color:var(--muted); letter-spacing:.3px; white-space:nowrap; }
+
+  .seg{
+    margin-left:auto; display:flex; padding:3px; gap:2px;
+    background:var(--surface); border:1px solid var(--line); border-radius:12px;
+    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
+  }
+  .seg button{
+    border:0; background:transparent; color:var(--muted);
+    font-family:'Space Grotesk'; font-weight:600; font-size:12.5px;
+    padding:7px 13px; border-radius:9px; cursor:pointer; display:flex; align-items:center; gap:5px;
+    transition:.18s;
+  }
+  .seg button.active{ background:var(--moon); color:#0A0D14; }
+  .seg button svg{ width:14px; height:14px; }
+
+  /* ===== TOOL RAIL (direita) ===== */
+  .rail{
+    position:absolute; right:12px; z-index:1150;
+    top:50%; transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .icon-btn{
+    width:46px; height:46px; border-radius:14px; border:1px solid var(--line);
+    background:var(--surface); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
+    color:var(--txt); display:flex; align-items:center; justify-content:center; cursor:pointer;
+    box-shadow:var(--shadow); transition:.16s; position:relative;
+  }
+  .icon-btn:active{ transform:scale(.93); }
+  .icon-btn svg{ width:21px; height:21px; }
+  .icon-btn.on{ background:var(--moon); color:#0A0D14; border-color:transparent; }
+  .icon-btn .badge-dot{
+    position:absolute; top:-3px; right:-3px; width:11px; height:11px; border-radius:50%;
+    background:var(--ok); border:2px solid var(--bg);
+  }
+
+  /* ===== BOTTOM SHEET ===== */
+  .sheet{
+    position:absolute; left:0; right:0; bottom:0; z-index:1180;
+    background:var(--surface); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
+    border-top:1px solid var(--line-strong);
+    border-radius:22px 22px 0 0;
+    box-shadow:0 -14px 44px rgba(0,0,0,.5);
+    transform:translateY(calc(100% - var(--peek)));
+    transition:transform .32s cubic-bezier(.22,.61,.36,1);
+    padding-bottom: var(--safe-b);
+    --peek: 132px;
+    max-height:82vh; overflow:hidden;
+  }
+  .sheet.open{ transform:translateY(0); }
+  .sheet-handle{
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    padding:9px 0 4px; cursor:grab; touch-action:none;
+  }
+  .grip{ width:40px; height:4px; border-radius:99px; background:var(--line-strong); }
+
+  /* fileira compacta (peek) */
+  .peek-row{
+    display:flex; align-items:center; gap:10px; padding:2px 16px 14px;
+  }
+  .moonglyph{ flex:0 0 auto; }
+  .peek-stats{ display:flex; gap:8px; flex:1; min-width:0; overflow-x:auto; scrollbar-width:none; }
+  .peek-stats::-webkit-scrollbar{ display:none; }
+  .pstat{
+    flex:0 0 auto; background:var(--surface-2); border:1px solid var(--line);
+    border-radius:12px; padding:8px 11px; min-width:76px;
+  }
+  .pstat .k{ font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; }
+  .pstat .v{ font-family:'Space Grotesk'; font-weight:600; font-size:16px; font-variant-numeric:tabular-nums; }
+  .pstat .v small{ font-size:10px; color:var(--muted); font-weight:500; }
+
+  /* corpo expandido */
+  .sheet-body{ padding:2px 16px 20px; overflow-y:auto; max-height:calc(82vh - 150px); }
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .card{
+    background:var(--surface-2); border:1px solid var(--line);
+    border-radius:14px; padding:11px 13px;
+  }
+  .card .k{ font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; display:flex; align-items:center; gap:6px; }
+  .card .v{ font-family:'Space Grotesk'; font-weight:600; font-size:19px; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .card .v small{ font-size:11px; color:var(--muted); font-weight:500; }
+  .dot{ width:9px; height:9px; border-radius:3px; display:inline-block; }
+  .dot.moon{ background:var(--moon); } .dot.moon-anti{ background:var(--moon-anti); }
+  .dot.sun{ background:var(--sun); } .dot.sun-anti{ background:var(--sun-anti); }
+
+  .section-label{ font-family:'Space Grotesk'; font-weight:600; font-size:12px; color:var(--muted);
+    text-transform:uppercase; letter-spacing:1.2px; margin:16px 2px 8px; }
+
+  .btn{
+    width:100%; border:1px solid var(--line-strong); background:var(--surface-2); color:var(--txt);
+    font-family:'Space Grotesk'; font-weight:600; font-size:14px; padding:13px; border-radius:13px;
+    cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; transition:.15s;
+  }
+  .btn:active{ transform:scale(.98); }
+  .btn.primary{ background:var(--moon); color:#0A0D14; border-color:transparent; }
+  .btn.ghost{ background:transparent; }
+  .btn svg{ width:17px; height:17px; }
+  .btn-row{ display:flex; gap:8px; margin-top:8px; }
+  .btn-row .btn{ margin:0; }
+
+  /* range */
+  .range-wrap{ background:var(--surface-2); border:1px solid var(--line); border-radius:13px; padding:12px 14px; margin-top:8px;}
+  .range-wrap label{ font-size:12px; color:var(--muted); display:flex; justify-content:space-between; margin-bottom:8px; }
+  .range-wrap label b{ color:var(--txt); font-family:'Space Grotesk'; }
+  input[type=range]{ width:100%; accent-color:var(--moon); }
+  .flatpickr-input{
+    width:100%; background:var(--surface-2); border:1px solid var(--line); color:var(--txt);
+    padding:13px 14px; border-radius:13px; font-family:'Inter'; font-size:14px; margin-top:8px;
+  }
+
+  /* ===== AR VIEW ===== */
+  #ar{ position:absolute; inset:0; z-index:1100; display:none; background:#000; }
+  #ar.show{ display:block; }
+  #ar video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #ar-overlay{ position:absolute; inset:0; overflow:hidden; }
+  .ar-target{
+    position:absolute; transform:translate(-50%,-50%); transition:opacity .2s;
+    display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none;
+    text-shadow:0 1px 4px #000;
+  }
+  .ar-ring{
+    width:64px; height:64px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:30px; box-shadow:0 0 22px 4px rgba(242,193,78,.55), inset 0 0 12px rgba(0,0,0,.4);
+  }
+  .ar-ring.moon{ border:3px solid var(--moon); }
+  .ar-ring.sun{ border:3px solid var(--sun); box-shadow:0 0 22px 4px rgba(255,138,61,.55), inset 0 0 12px rgba(0,0,0,.4); }
+  .ar-tag{ font-family:'Space Grotesk'; font-weight:600; font-size:12px; background:rgba(0,0,0,.55); padding:3px 8px; border-radius:8px; }
+  .ar-arrow{ font-size:22px; }
+  #ar-hud{
+    position:absolute; top:calc(14px + var(--safe-t)); left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,.55); backdrop-filter:blur(8px); border:1px solid var(--line);
+    padding:8px 16px; border-radius:14px; text-align:center; z-index:5;
+  }
+  #ar-hud .heading{ font-family:'Space Grotesk'; font-weight:700; font-size:22px; font-variant-numeric:tabular-nums; }
+  #ar-hud .heading small{ font-size:12px; color:var(--muted); }
+  #ar-hud .sub{ font-size:11px; color:var(--muted); margin-top:2px; }
+  #ar-crosshair{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:3; opacity:.5; }
+  #ar-close{
+    position:absolute; top:calc(14px + var(--safe-t)); right:14px; z-index:6;
+    width:44px; height:44px; border-radius:50%; border:1px solid var(--line);
+    background:rgba(0,0,0,.55); color:#fff; font-size:20px; display:flex; align-items:center; justify-content:center;
+  }
+  #ar-gate{
+    position:absolute; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:34px; gap:14px; background:radial-gradient(circle at 50% 40%, #14203a, #05070c);
+  }
+  #ar-gate .big{ font-family:'Space Grotesk'; font-weight:700; font-size:22px; }
+  #ar-gate p{ color:var(--muted); font-size:14px; max-width:320px; line-height:1.5; margin:0; }
+
+  /* ===== WATERMARK ===== */
+  #wm{
+    position:absolute; left:12px; bottom:calc(6px + var(--safe-b)); z-index:1250;
+    display:flex; align-items:center; gap:6px;
+    background:rgba(10,13,20,0.5); border:1px solid var(--line);
+    padding:5px 10px 5px 8px; border-radius:99px; backdrop-filter:blur(6px);
+    font-size:10.5px; color:#cdd6e5; letter-spacing:.3px; pointer-events:none;
+    transition:bottom .32s cubic-bezier(.22,.61,.36,1);
+  }
+  #wm .spark{ width:14px; height:14px; }
+  #wm b{ color:var(--moon); font-weight:600; }
+
+  /* ===== INSTALL CHIP ===== */
+  #install-chip{
+    position:absolute; right:12px; bottom:calc(10px + var(--safe-b)); z-index:1250;
+    display:none; align-items:center; gap:8px;
+    background:var(--moon); color:#0A0D14; border:0;
+    padding:11px 15px; border-radius:99px; font-family:'Space Grotesk'; font-weight:600; font-size:13px;
+    box-shadow:0 8px 26px rgba(242,193,78,.4); cursor:pointer; animation:fade .4s;
+  }
+  #install-chip.show{ display:flex; }
+  #install-chip svg{ width:16px; height:16px; }
+
+  /* ===== MODAIS ===== */
+  .overlay{
+    position:fixed; inset:0; z-index:2000; background:rgba(4,6,11,.66);
+    backdrop-filter:blur(4px); display:none; align-items:flex-end; justify-content:center;
+  }
+  .overlay.show{ display:flex; animation:fade .2s; }
+  @keyframes fade{ from{opacity:0} to{opacity:1} }
+  .modal{
+    width:100%; max-width:520px; background:var(--surface-solid);
+    border:1px solid var(--line-strong); border-radius:22px 22px 0 0;
+    padding:20px 18px calc(20px + var(--safe-b)); max-height:86vh; overflow-y:auto;
+    animation:slideup .28s cubic-bezier(.22,.61,.36,1);
+  }
+  @media(min-width:560px){ .overlay{ align-items:center; } .modal{ border-radius:22px; } }
+  @keyframes slideup{ from{transform:translateY(30px);opacity:.4} to{transform:translateY(0);opacity:1} }
+  .modal-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .modal-head h2{ margin:0; font-size:18px; }
+  .modal-head .x{ width:34px; height:34px; border-radius:10px; border:1px solid var(--line); background:var(--surface-2); color:var(--txt); font-size:18px; cursor:pointer; }
+
+  .prof-item{
+    display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line);
+    border-radius:13px; background:var(--surface-2); margin-bottom:8px;
+  }
+  .prof-item .pi-main{ flex:1; min-width:0; }
+  .prof-item .pi-name{ font-family:'Space Grotesk'; font-weight:600; font-size:14px; }
+  .prof-item .pi-sub{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .prof-item .pi-act{ display:flex; gap:6px; }
+  .mini-btn{ padding:8px 11px; border-radius:10px; border:1px solid var(--line); background:var(--surface-solid); color:var(--txt); font-size:12px; font-weight:600; cursor:pointer; }
+  .mini-btn.load{ background:var(--moon); color:#0A0D14; border-color:transparent; }
+  .empty{ text-align:center; color:var(--muted); font-size:13px; padding:26px 10px; line-height:1.5; }
+
+  input.txt{
+    width:100%; background:var(--surface-2); border:1px solid var(--line); color:var(--txt);
+    padding:12px 14px; border-radius:12px; font-size:14px; font-family:'Inter'; margin-bottom:10px;
+  }
+
+  .align-row{
+    display:flex; align-items:center; gap:11px; padding:12px; border:1px solid var(--line);
+    border-radius:13px; background:var(--surface-2); margin-bottom:8px; cursor:pointer; transition:.15s;
+  }
+  .align-row:active{ transform:scale(.99); }
+  .align-icn{ width:40px; height:40px; border-radius:11px; background:rgba(242,193,78,.14); display:flex; align-items:center; justify-content:center; font-size:20px; }
+  .align-main{ flex:1; }
+  .align-when{ font-family:'Space Grotesk'; font-weight:600; font-size:14px; }
+  .align-detail{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .align-alt{ text-align:right; }
+  .align-alt .a1{ font-family:'Space Grotesk'; font-weight:700; font-size:16px; color:var(--moon); }
+  .align-alt .a2{ font-size:10px; color:var(--muted); }
+
+  #export-canvas-wrap{ margin-top:12px; }
+  #export-canvas-wrap canvas{ width:100%; border-radius:12px; border:1px solid var(--line); }
+
+  /* ===== TERRENO ===== */
+  .seg-pick{ display:flex; gap:6px; margin-bottom:10px; }
+  .seg-pick button{
+    flex:1; padding:11px; border-radius:12px; border:1px solid var(--line); background:var(--surface-2);
+    color:var(--muted); font-family:'Space Grotesk'; font-weight:600; font-size:13px; cursor:pointer; transition:.15s;
+  }
+  .seg-pick button.active{ background:var(--moon); color:#0A0D14; border-color:transparent; }
+  #terrain-chart{ width:100%; height:190px; border-radius:13px; border:1px solid var(--line); background:#0b1120; margin-top:4px; display:block; }
+  .verdict{
+    margin-top:12px; padding:14px; border-radius:14px; border:1px solid var(--line);
+    background:var(--surface-2); display:flex; gap:12px; align-items:flex-start;
+  }
+  .verdict .vicon{ font-size:26px; line-height:1; }
+  .verdict .vmain{ flex:1; }
+  .verdict .vtitle{ font-family:'Space Grotesk'; font-weight:700; font-size:15px; }
+  .verdict .vsub{ font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5; }
+  .verdict.ok{ border-color:rgba(74,222,128,.4); }
+  .verdict.ok .vtitle{ color:var(--ok); }
+  .verdict.no{ border-color:rgba(255,107,107,.4); }
+  .verdict.no .vtitle{ color:var(--danger); }
+  .terr-stats{ display:flex; gap:8px; margin-top:10px; }
+  .terr-stats .ts{ flex:1; background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:9px 11px; }
+  .terr-stats .ts .k{ font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  .terr-stats .ts .v{ font-family:'Space Grotesk'; font-weight:600; font-size:16px; font-variant-numeric:tabular-nums; }
+
+  .toast{
+    position:fixed; left:50%; bottom:calc(90px + var(--safe-b)); transform:translateX(-50%) translateY(20px);
+    background:var(--surface-solid); border:1px solid var(--line-strong); color:var(--txt);
+    padding:11px 18px; border-radius:13px; font-size:13px; z-index:3000; box-shadow:var(--shadow);
+    opacity:0; transition:.25s; pointer-events:none; max-width:88vw; text-align:center;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .hint{ font-size:11.5px; color:var(--muted); line-height:1.5; margin:6px 2px 0; }
+  .leaflet-popup-content-wrapper{ background:var(--surface-solid); color:var(--txt); border:1px solid var(--line); border-radius:12px; }
+  .leaflet-popup-tip{ background:var(--surface-solid); }
+  .leaflet-popup-content{ margin:11px 14px; font-family:'Inter'; font-size:13px; }
+  .leaflet-popup-content button{ margin-top:8px; padding:7px 11px; border-radius:9px; border:0; background:var(--danger); color:#fff; font-weight:600; cursor:pointer; }
+
+  .map-label{
+    background:rgba(10,13,20,.82)!important; border:1px solid var(--line)!important; color:var(--txt)!important;
+    border-radius:8px!important; font-size:11px!important; font-weight:600; font-family:'Space Grotesk'!important;
+    padding:3px 7px!important; box-shadow:none!important;
+  }
+  .map-label.moon{ border-color:var(--moon)!important; color:var(--moon)!important; }
+  .map-label.sun{ border-color:var(--sun)!important; color:var(--sun)!important; }
+  .map-label::before{ display:none!important; }
+  .pin{ font-size:26px; text-align:center; line-height:30px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- MAPA -->
+  <div id="map"></div>
+
+  <!-- AR -->
+  <div id="ar">
+    <video id="ar-video" autoplay muted playsinline></video>
+    <div id="ar-overlay"></div>
+    <svg id="ar-crosshair" width="46" height="46" viewBox="0 0 46 46" fill="none" stroke="#fff" stroke-width="1.6" opacity=".55">
+      <circle cx="23" cy="23" r="10"/><line x1="23" y1="0" x2="23" y2="13"/><line x1="23" y1="33" x2="23" y2="46"/>
+      <line x1="0" y1="23" x2="13" y2="23"/><line x1="33" y1="23" x2="46" y2="23"/>
+    </svg>
+    <div id="ar-hud">
+      <div class="heading"><span id="ar-heading">--</span>°<small id="ar-compass"> N</small></div>
+      <div class="sub" id="ar-sub">Aponte o celular para o horizonte</div>
+    </div>
+    <button id="ar-close" onclick="closeAR()">✕</button>
+    <div id="ar-gate">
+      <div class="big">🌙 Realidade Aumentada</div>
+      <p>Aponte a câmera para o céu e veja exatamente onde a Lua e o Sol vão aparecer no horário selecionado. Precisamos da câmera e da bússola do aparelho.</p>
+      <button class="btn primary" style="max-width:260px" onclick="startAR()">Ativar câmera e bússola</button>
+      <p style="font-size:12px;opacity:.7">A direção (azimute) é precisa; a altura é aproximada e melhora ao calibrar a bússola fazendo um ∞ com o aparelho.</p>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <img src="logo_oort.png" alt="Oort Brasil" onerror="this.outerHTML='&lt;div class=\'brand-fallback\'&gt;OORT&lt;/div&gt;'">
+      <div class="titles">
+        <div class="t1 display">Planejador Lunar</div>
+        <div class="t2">Lua &amp; Sol atrás do objeto</div>
+      </div>
+    </div>
+    <div class="seg">
+      <button id="seg-map" class="active" onclick="setMode('map')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 8 3 16 6 23 3 23 18 16 21 8 18 1 21"/><line x1="8" y1="3" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="21"/></svg>
+        Mapa
+      </button>
+      <button id="seg-ar" onclick="setMode('ar')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+        AR
+      </button>
+    </div>
+  </header>
+
+  <!-- TOOL RAIL -->
+  <div class="rail" id="rail">
+    <button class="icon-btn" title="Minha localização" onclick="locateMe()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" opacity=".5"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-layers" title="Tipo de mapa" onclick="cycleLayer()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 8.5 12 15 2 8.5 12 2"/><polyline points="2 15.5 12 22 22 15.5"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-observer" title="Observador (você)" onclick="toggleObserver()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    </button>
+    <button class="icon-btn" title="Encontrar alinhamentos" onclick="openAlignments()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+    </button>
+    <button class="icon-btn" title="Perfil do horizonte (relevo)" onclick="openTerrain()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20l6-9 4 5 3-4 5 8z"/><circle cx="17" cy="6" r="2.4"/></svg>
+    </button>
+    <button class="icon-btn" title="Perfis salvos" onclick="openProfiles()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+    </button>
+    <button class="icon-btn" title="Exportar / compartilhar" onclick="openExport()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><polyline points="8 8 12 4 16 8"/><line x1="12" y1="4" x2="12" y2="16"/></svg>
+    </button>
+  </div>
+
+  <!-- BOTTOM SHEET -->
+  <div class="sheet" id="sheet">
+    <div class="sheet-handle" id="sheet-handle">
+      <div class="grip"></div>
+    </div>
+    <div class="peek-row">
+      <div class="moonglyph" id="moonglyph"></div>
+      <div class="peek-stats">
+        <div class="pstat"><div class="k">Fase</div><div class="v"><span id="p-phase">–</span><small>%</small></div></div>
+        <div class="pstat"><div class="k">Azim. Lua</div><div class="v"><span id="p-maz">–</span><small>°</small></div></div>
+        <div class="pstat"><div class="k">Alt. Lua</div><div class="v"><span id="p-malt">–</span><small>°</small></div></div>
+        <div class="pstat"><div class="k">Distância</div><div class="v"><span id="p-dist">–</span><small>km</small></div></div>
+      </div>
+    </div>
+
+    <div class="sheet-body">
+      <div class="section-label">Lua</div>
+      <div class="grid2">
+        <div class="card"><div class="k"><span class="dot moon"></span>Azimute</div><div class="v"><span id="c-maz">–</span><small>°</small></div></div>
+        <div class="card"><div class="k">Altitude</div><div class="v"><span id="c-malt">–</span><small>°</small></div></div>
+        <div class="card"><div class="k">Nascer</div><div class="v" id="c-mrise" style="font-size:16px">–</div></div>
+        <div class="card"><div class="k">Pôr</div><div class="v" id="c-mset" style="font-size:16px">–</div></div>
+      </div>
+
+      <div class="section-label">Sol</div>
+      <div class="grid2">
+        <div class="card"><div class="k"><span class="dot sun"></span>Azimute</div><div class="v"><span id="c-saz">–</span><small>°</small></div></div>
+        <div class="card"><div class="k">Altitude</div><div class="v"><span id="c-salt">–</span><small>°</small></div></div>
+        <div class="card"><div class="k">Nascer</div><div class="v" id="c-srise" style="font-size:16px">–</div></div>
+        <div class="card"><div class="k">Pôr</div><div class="v" id="c-sset" style="font-size:16px">–</div></div>
+      </div>
+
+      <div class="section-label">Ajustes</div>
+      <input type="text" id="datepick" class="flatpickr-input" placeholder="📅 Data e hora do planejamento">
+      <div class="range-wrap">
+        <label>Extensão das linhas <b><span id="len-v">5</span> km</b></label>
+        <input type="range" id="len" min="1" max="50" value="5">
+      </div>
+
+      <div class="btn-row">
+        <button class="btn ghost" onclick="setNow()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+          Agora
+        </button>
+        <button class="btn ghost" onclick="openInMaps('target')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          Alvo no Maps
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WATERMARK (aparece em prints) -->
+  <div id="wm">
+    <svg class="spark" viewBox="0 0 24 24" fill="var(--moon)"><path d="M12 2l1.6 6.4L20 10l-6.4 1.6L12 18l-1.6-6.4L4 10l6.4-1.6z"/></svg>
+    Powered by <b>Oort Brasil</b>
+  </div>
+
+  <button id="install-chip" onclick="doInstall()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+    Instalar app
+  </button>
+</div>
+
+<!-- MODAL: PERFIS -->
+<div class="overlay" id="ov-profiles">
+  <div class="modal">
+    <div class="modal-head"><h2>Perfis salvos</h2><button class="x" onclick="closeOverlay('ov-profiles')">✕</button></div>
+    <input type="text" id="prof-name" class="txt" placeholder="Nome do local (ex.: Cristo com Lua Cheia)">
+    <button class="btn primary" onclick="saveProfile()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      Salvar cena atual
+    </button>
+    <div class="hint">Guarda observador, alvo, data/hora e configurações. Fica salvo neste aparelho.</div>
+    <div class="section-label">Salvos</div>
+    <div id="prof-list"></div>
+  </div>
+</div>
+
+<!-- MODAL: ALINHAMENTOS -->
+<div class="overlay" id="ov-align">
+  <div class="modal">
+    <div class="modal-head"><h2>Encontrar alinhamentos</h2><button class="x" onclick="closeOverlay('ov-align')">✕</button></div>
+    <div class="hint" id="align-intro">Coloque um <b>observador</b> e um <b>alvo</b> no mapa. Vou varrer os próximos 30 dias e listar quando a Lua (ou o Sol) cruza exatamente a linha entre você e o objeto.</div>
+    <div class="btn-row">
+      <button class="btn" id="al-moon" onclick="runAlignments('moon')">🌕 Lua</button>
+      <button class="btn" id="al-sun" onclick="runAlignments('sun')">☀️ Sol</button>
+    </div>
+    <div id="align-list" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<!-- MODAL: TERRENO / HORIZONTE -->
+<div class="overlay" id="ov-terrain">
+  <div class="modal">
+    <div class="modal-head"><h2>Perfil do horizonte</h2><button class="x" onclick="closeTerrain()">✕</button></div>
+    <div class="hint" id="terrain-intro">Coloque um <b>observador</b> no mapa. Analiso o relevo (elevação SRTM/Copernicus) na direção escolhida e mostro se a Lua passa acima da crista ou fica escondida atrás dela.</div>
+    <div class="seg-pick" id="terr-dir">
+      <button class="active" data-dir="moon" onclick="pickTerrDir(this)">🌕 Lua</button>
+      <button data-dir="sun" onclick="pickTerrDir(this)">☀️ Sol</button>
+      <button data-dir="target" onclick="pickTerrDir(this)">🎯 Alvo</button>
+    </div>
+    <div class="range-wrap" style="margin-top:0">
+      <label>Alcance da análise <b><span id="terr-km-v">15</span> km</b></label>
+      <input type="range" id="terr-km" min="2" max="40" value="15">
+    </div>
+    <button class="btn primary" style="margin-top:10px" onclick="runTerrain()" id="terr-run">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20l6-9 4 5 3-4 5 8z"/></svg>
+      Analisar terreno
+    </button>
+    <div id="terrain-result" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<!-- MODAL: EXPORTAR -->
+<div class="overlay" id="ov-export">
+  <div class="modal">
+    <div class="modal-head"><h2>Exportar &amp; compartilhar</h2><button class="x" onclick="closeOverlay('ov-export')">✕</button></div>
+    <button class="btn primary" onclick="doExport()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><polyline points="8 8 12 4 16 8"/><line x1="12" y1="4" x2="12" y2="16"/></svg>
+      Gerar imagem do mapa
+    </button>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="openInMaps('observer')">📷 Observador no Maps</button>
+      <button class="btn ghost" onclick="shareLink()">🔗 Copiar link</button>
+    </div>
+    <div id="export-canvas-wrap"></div>
+    <div class="hint">A imagem sai com o logo e a marca “Powered by Oort Brasil”. O link reabre a cena com observador, alvo e horário.</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/pt.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+/* ======================================================================
+   PLANEJADOR LUNAR — Oort Brasil
+   ====================================================================== */
+
+const KM_PER_DEG = 111.32;
+const state = {
+  when: new Date(),
+  observer: null,   // L.marker
+  target: null,     // L.marker
+  lineLen: 5,
+  layer: 'sat',
+  lines: {},        // polylines
+  labels: {},
+  moon: { az:0, alt:0, rise:null, set:null, phase:0, illum:0, waxing:true },
+  sun:  { az:0, alt:0, rise:null, set:null },
+  dist: null
+};
+
+/* ---------- MAPA ---------- */
+const map = L.map('map', { zoomControl:false, attributionControl:true })
+  .setView([-22.9519, -43.2106], 5); // Rio (Cristo) como palco inicial
+L.control.zoom({ position:'bottomright' }).addTo(map);
+
+const layers = {
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { attribution:'Esri, Maxar, Earthstar Geographics', maxZoom:19, crossOrigin:true }),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { attribution:'© OpenStreetMap', maxZoom:19, crossOrigin:true }),
+  topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+        { attribution:'© OpenTopoMap', maxZoom:17, crossOrigin:true })
+};
+const layerOrder = ['sat','osm','topo'];
+const layerName  = { sat:'Satélite', osm:'Mapa', topo:'Topográfico' };
+layers[state.layer].addTo(map);
+
+function cycleLayer(){
+  map.removeLayer(layers[state.layer]);
+  const i = (layerOrder.indexOf(state.layer)+1) % layerOrder.length;
+  state.layer = layerOrder[i];
+  layers[state.layer].addTo(map);
+  toast('Mapa: ' + layerName[state.layer]);
+}
+
+/* ---------- ÍCONES ---------- */
+const targetIcon = L.divIcon({ className:'', html:'<div class="pin">🎯</div>', iconSize:[30,30], iconAnchor:[15,26] });
+const camIcon    = L.divIcon({ className:'', html:'<div class="pin">📷</div>', iconSize:[30,30], iconAnchor:[15,26] });
+
+/* ---------- CÁLCULOS ---------- */
+function computeCelestial(){
+  if(!state.target) return;
+  const {lat,lng} = state.target.getLatLng();
+  const t = state.when;
+
+  const mp = SunCalc.getMoonPosition(t, lat, lng);
+  const mi = SunCalc.getMoonIllumination(t);
+  const mt = SunCalc.getMoonTimes(t, lat, lng);
+  state.moon.az   = (mp.azimuth*180/Math.PI + 180) % 360;
+  state.moon.alt  = mp.altitude*180/Math.PI;
+  state.moon.rise = mt.rise || null;
+  state.moon.set  = mt.set || null;
+  state.moon.illum = mi.fraction;
+  state.moon.phase = mi.phase;
+  state.moon.waxing = mi.phase < 0.5;
+
+  const sp = SunCalc.getPosition(t, lat, lng);
+  const st = SunCalc.getTimes(t, lat, lng);
+  state.sun.az   = (sp.azimuth*180/Math.PI + 180) % 360;
+  state.sun.alt  = sp.altitude*180/Math.PI;
+  state.sun.rise = st.sunrise || null;
+  state.sun.set  = st.sunset || null;
+
+  if(state.observer){
+    const o = state.observer.getLatLng();
+    state.dist = haversine(o.lat,o.lng,lat,lng);
+  } else state.dist = null;
+
+  renderInfo();
+}
+
+function haversine(la1,lo1,la2,lo2){
+  const R=6371, dLa=(la2-la1)*Math.PI/180, dLo=(lo2-lo1)*Math.PI/180;
+  const a=Math.sin(dLa/2)**2 + Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function bearing(la1,lo1,la2,lo2){
+  const φ1=la1*Math.PI/180, φ2=la2*Math.PI/180, Δλ=(lo2-lo1)*Math.PI/180;
+  const y=Math.sin(Δλ)*Math.cos(φ2);
+  const x=Math.cos(φ1)*Math.sin(φ2)-Math.sin(φ1)*Math.cos(φ2)*Math.cos(Δλ);
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+function destPoint(lat,lng,az,km){
+  const dLat = (km*Math.cos(az*Math.PI/180))/KM_PER_DEG;
+  const dLng = (km*Math.sin(az*Math.PI/180))/(KM_PER_DEG*Math.cos(lat*Math.PI/180));
+  return [lat+dLat, lng+dLng];
+}
+const fmtTime = d => d ? d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '—';
+
+/* ---------- DESENHO DAS LINHAS ---------- */
+function drawLines(){
+  ['moonLine','moonAnti','sunLine','sunAnti','obsLine'].forEach(k=>{
+    if(state.lines[k]){ map.removeLayer(state.lines[k]); state.lines[k]=null; }
+  });
+  if(!state.target) return;
+  const {lat,lng} = state.target.getLatLng();
+  const L0 = state.lineLen;
+
+  const ray = (az,color,dash,cls,label,km=L0) => {
+    const end = destPoint(lat,lng,az,km);
+    const pl = L.polyline([[lat,lng],end], {color, weight:3, opacity:.92, dashArray:dash}).addTo(map);
+    if(label) pl.bindTooltip(label, {permanent:true, direction:'center', className:'map-label '+cls});
+    return pl;
+  };
+  state.lines.moonLine = ray(state.moon.az, getCss('--moon'), null, 'moon', `🌕 ${state.moon.az.toFixed(0)}°`);
+  state.lines.moonAnti = ray((state.moon.az+180)%360, getCss('--moon-anti'), '4,6', '', null);
+  state.lines.sunLine  = ray(state.sun.az, getCss('--sun'), null, 'sun', `☀️ ${state.sun.az.toFixed(0)}°`);
+  state.lines.sunAnti  = ray((state.sun.az+180)%360, getCss('--sun-anti'), '4,6', '', null);
+
+  if(state.observer){
+    const o = state.observer.getLatLng();
+    state.lines.obsLine = L.polyline([[o.lat,o.lng],[lat,lng]], {color:getCss('--link'), weight:2.5, opacity:.85}).addTo(map);
+    if(state.dist!=null) state.lines.obsLine.bindTooltip(`${state.dist.toFixed(2)} km`, {permanent:true, direction:'center', className:'map-label'});
+  }
+}
+function getCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+/* ---------- RENDER INFO ---------- */
+function renderInfo(){
+  const m=state.moon, s=state.sun;
+  set('p-phase',(m.illum*100).toFixed(0)); set('p-maz',m.az.toFixed(0)); set('p-malt',m.alt.toFixed(0));
+  set('p-dist', state.dist!=null? state.dist.toFixed(1):'–');
+  set('c-maz',m.az.toFixed(1)); set('c-malt',m.alt.toFixed(1));
+  set('c-mrise',fmtTime(m.rise)); set('c-mset',fmtTime(m.set));
+  set('c-saz',s.az.toFixed(1)); set('c-salt',s.alt.toFixed(1));
+  set('c-srise',fmtTime(s.rise)); set('c-sset',fmtTime(s.set));
+  drawMoonGlyph();
+}
+const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+
+/* ---------- GLIFO DA FASE (correto p/ hemisfério do observador) ---------- */
+function drawMoonGlyph(){
+  const size=52, r=size/2;
+  const f = state.moon.illum;
+  const lat = (state.observer?state.observer.getLatLng().lat : (state.target?state.target.getLatLng().lat : -20));
+  const southern = lat < 0;
+  let litRight = southern ? !state.moon.waxing : state.moon.waxing;
+  const b = r*(1-2*f);
+  let d = `M ${r},0 A ${r},${r} 0 0 1 ${r},${2*r} A ${Math.abs(b).toFixed(2)},${r} 0 0 ${b>0?1:0} ${r},0 Z`;
+  const flip = litRight ? '' : `transform="scale(-1,1) translate(${-2*r},0)"`;
+  document.getElementById('moonglyph').innerHTML = `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <circle cx="${r}" cy="${r}" r="${r}" fill="#1a2233"/>
+      <path d="${d}" fill="${getCss('--moon')}" ${flip}/>
+      <circle cx="${r}" cy="${r}" r="${r-0.5}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+    </svg>`;
+}
+
+/* ---------- ALVO / OBSERVADOR ---------- */
+function placeTarget(latlng){
+  if(state.target) map.removeLayer(state.target);
+  state.target = L.marker(latlng,{icon:targetIcon,draggable:true}).addTo(map)
+    .bindPopup('🎯 Alvo (objeto)<br><button onclick="removeTarget()">Remover</button>');
+  state.target.on('drag', ()=>{ computeCelestial(); drawLines(); });
+  state.target.on('dragend', ()=>{ computeCelestial(); drawLines(); });
+  computeCelestial(); drawLines();
+  openSheet(true);
+}
+function removeTarget(){
+  if(state.target){ map.removeLayer(state.target); state.target=null; }
+  drawLines(); state.dist=null;
+  ['p-phase','p-maz','p-malt','p-dist'].forEach(i=>set(i,'–'));
+}
+function toggleObserver(){
+  const btn = document.getElementById('btn-observer');
+  if(state.observer){ map.removeLayer(state.observer); state.observer=null; btn.classList.remove('on'); drawLines(); computeCelestial(); return; }
+  state.observer = L.marker(map.getCenter(),{icon:camIcon,draggable:true}).addTo(map)
+    .bindPopup('📷 Você (observador)<br><button onclick="removeObserver()">Remover</button>');
+  state.observer.on('drag', ()=>{ computeCelestial(); drawLines(); });
+  btn.classList.add('on');
+  computeCelestial(); drawLines();
+  toast('Arraste o 📷 para o seu ponto de foto');
+}
+function removeObserver(){ if(state.observer){ map.removeLayer(state.observer); state.observer=null; } document.getElementById('btn-observer').classList.remove('on'); drawLines(); computeCelestial(); }
+
+map.on('click', e=>{ if(document.getElementById('ar').classList.contains('show')) return; placeTarget(e.latlng); });
+
+/* ---------- LOCALIZAÇÃO ---------- */
+function locateMe(){
+  toast('Localizando…');
+  map.locate({ setView:true, maxZoom:15, enableHighAccuracy:true });
+}
+map.on('locationfound', e=>{
+  if(!state.observer){ toggleObserver(); }
+  if(state.observer) state.observer.setLatLng(e.latlng);
+  computeCelestial(); drawLines();
+});
+map.on('locationerror', ()=> toast('Não consegui obter sua localização'));
+
+/* ---------- DATA / HORA ---------- */
+const fp = flatpickr('#datepick', {
+  enableTime:true, time_24hr:true, dateFormat:'d/m/Y H:i',
+  locale:'pt', defaultDate: state.when,
+  onChange:(d)=>{ state.when = d[0]; refresh(); }
+});
+function setNow(){ state.when=new Date(); fp.setDate(state.when,false); refresh(); toast('Hora atual'); }
+function refresh(){ computeCelestial(); drawLines(); if(arActive) updateARTargets(); }
+
+/* ---------- EXTENSÃO ---------- */
+document.getElementById('len').addEventListener('input', e=>{
+  state.lineLen = +e.target.value; set('len-v', state.lineLen); drawLines();
+});
+
+/* ======================================================================
+   BOTTOM SHEET (arrastável)
+   ====================================================================== */
+const sheet = document.getElementById('sheet');
+const handle = document.getElementById('sheet-handle');
+const wm = document.getElementById('wm');
+let sheetOpen=false, dragStartY=0, dragging=false;
+function openSheet(o){ sheetOpen=o; sheet.classList.toggle('open',o); wm.style.bottom = o ? 'calc(6px + var(--safe-b))' : 'calc(6px + var(--safe-b))'; }
+handle.addEventListener('click', ()=> openSheet(!sheetOpen));
+function onDown(y){ dragging=true; dragStartY=y; }
+function onMove(y){ if(!dragging) return; const dy=y-dragStartY; if(dy<-30){ openSheet(true); dragging=false;} if(dy>30){ openSheet(false); dragging=false;} }
+handle.addEventListener('touchstart',e=>onDown(e.touches[0].clientY),{passive:true});
+handle.addEventListener('touchmove',e=>onMove(e.touches[0].clientY),{passive:true});
+handle.addEventListener('touchend',()=>dragging=false);
+handle.addEventListener('mousedown',e=>onDown(e.clientY));
+window.addEventListener('mousemove',e=>onMove(e.clientY));
+window.addEventListener('mouseup',()=>dragging=false);
+
+/* ======================================================================
+   MODO MAPA / AR
+   ====================================================================== */
+function setMode(m){
+  const isAR = m==='ar';
+  document.getElementById('seg-map').classList.toggle('active',!isAR);
+  document.getElementById('seg-ar').classList.toggle('active',isAR);
+  document.getElementById('ar').classList.toggle('show',isAR);
+  document.getElementById('rail').style.display = isAR?'none':'flex';
+  sheet.style.display = isAR?'none':'block';
+  if(!isAR) closeAR();
+}
+
+/* ======================================================================
+   REALIDADE AUMENTADA
+   ====================================================================== */
+let arActive=false, arStream=null, heading=0, devicePitch=0, arRAF=null;
+let absoluteSeen=false;
+let camDir={az:0,alt:0};
+// Matriz de rotação dispositivo→mundo (mundo: X=Leste, Y=Norte, Z=Cima)
+let R=[1,0,0, 0,1,0, 0,0,1];
+const DEG=Math.PI/180;
+
+async function startAR(){
+  // Permissão de orientação (iOS 13+)
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
+      const p = await DeviceOrientationEvent.requestPermission();
+      if(p!=='granted'){ toast('Bússola negada'); return; }
+    }
+  }catch(_){}
+  // Câmera traseira
+  try{
+    arStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'} }, audio:false });
+    document.getElementById('ar-video').srcObject = arStream;
+  }catch(err){ toast('Sem acesso à câmera'); return; }
+
+  window.addEventListener('deviceorientationabsolute', onOrient, true);
+  window.addEventListener('deviceorientation', onOrient, true);
+  window.addEventListener('orientationchange', ()=>{}, true);
+  document.getElementById('ar-gate').style.display='none';
+  arActive=true;
+  computeCelestial();
+  loopAR();
+}
+function onOrient(e){
+  // Fonte de norte: iOS usa webkitCompassHeading; Android usa evento "absolute".
+  let alphaDeg;
+  const isAbs = (e.type==='deviceorientationabsolute') || e.absolute===true;
+  if(isAbs) absoluteSeen = true;
+  // ignora leituras relativas depois que já temos absoluta (Android)
+  if(e.type==='deviceorientation' && absoluteSeen && e.webkitCompassHeading==null) return;
+
+  if(e.webkitCompassHeading!=null){          // iOS: heading verdadeiro
+    alphaDeg = 360 - e.webkitCompassHeading;  // → alpha referenciado ao norte p/ a matriz
+  } else if(e.alpha!=null){                   // Android absoluto (ou fallback)
+    alphaDeg = e.alpha;
+  } else return;
+
+  const a=(alphaDeg||0)*DEG, b=(e.beta||0)*DEG, g=(e.gamma||0)*DEG;
+  const cA=Math.cos(a), sA=Math.sin(a);
+  const cB=Math.cos(b), sB=Math.sin(b);
+  const cG=Math.cos(g), sG=Math.sin(g);
+
+  // Matriz ZXY (dispositivo → mundo), conforme spec DeviceOrientation
+  R[0]=cA*cG - sA*sB*sG;  R[1]=-cB*sA;  R[2]=cA*sG + cG*sA*sB;
+  R[3]=cG*sA + cA*sB*sG;  R[4]=cA*cB;   R[5]=sA*sG - cA*cG*sB;
+  R[6]=-cB*sG;            R[7]=sB;      R[8]=cB*cG;
+
+  // Direção da câmera = -Z do dispositivo, no mundo = -(coluna 3)
+  const ex=-R[2], ny=-R[5], up=-R[8];
+  camDir.az  = (Math.atan2(ex,ny)*180/Math.PI + 360)%360;
+  camDir.alt = Math.asin(Math.max(-1,Math.min(1,up)))*180/Math.PI;
+  heading = camDir.az;
+  devicePitch = camDir.alt;
+}
+function loopAR(){ updateARTargets(); arRAF=requestAnimationFrame(loopAR); }
+
+const HFOV = 63; // campo de visão horizontal aproximado do celular (graus)
+function project(az,alt){
+  const w=window.innerWidth, h=window.innerHeight;
+  const azr=az*DEG, altr=alt*DEG;
+  // vetor unitário do astro no mundo (Leste, Norte, Cima)
+  const wx=Math.cos(altr)*Math.sin(azr);
+  const wy=Math.cos(altr)*Math.cos(azr);
+  const wz=Math.sin(altr);
+  // mundo→dispositivo = R^T · w  (R armazenado por linhas)
+  const dx = R[0]*wx + R[3]*wy + R[6]*wz;
+  const dy = R[1]*wx + R[4]*wy + R[7]*wz;
+  const dz = R[2]*wx + R[5]*wy + R[8]*wz;
+  const front = dz < -0.02;               // câmera olha para -Z
+  const f = (w/2)/Math.tan((HFOV*DEG)/2); // distância focal em px
+  const denom = -dz;
+  const x = w/2 + f*(dx/denom);
+  const y = h/2 - f*(dy/denom);
+  return { x, y, front, inView: front && x>=0 && x<=w && y>=0 && y<=h };
+}
+function updateARTargets(){
+  if(!arActive) return;
+  const ov=document.getElementById('ar-overlay');
+  ov.innerHTML='';
+  set('ar-heading', Math.round(heading));
+  set('ar-compass', ' '+compassLetter(heading));
+  const w=window.innerWidth, h=window.innerHeight;
+
+  const m=state.moon, s=state.sun;
+  const items=[
+    { az:m.az, alt:m.alt, cls:'moon', emo:moonEmoji(m.phase,m.illum), name:'Lua' },
+    { az:s.az, alt:s.alt, cls:'sun',  emo:'☀️', name:'Sol' }
+  ];
+  let anyView=false;
+  items.forEach(it=>{
+    const p=project(it.az,it.alt);
+    const el=document.createElement('div'); el.className='ar-target';
+    const below=it.alt<0;
+    if(p.inView){ anyView=true;
+      el.style.left=p.x+'px'; el.style.top=p.y+'px';
+      el.innerHTML=`<div class="ar-ring ${it.cls}">${it.emo}</div>
+        <div class="ar-tag">${it.name} · ${it.alt.toFixed(0)}° alt · ${it.az.toFixed(0)}°</div>
+        ${below?'<div class="ar-tag" style="background:rgba(255,107,107,.72)">abaixo do horizonte</div>':''}`;
+    } else {
+      // seta na borda apontando para onde girar
+      let daz=it.az-heading; while(daz>180)daz-=360; while(daz<-180)daz+=360;
+      const dalt=it.alt-devicePitch;
+      const right = p.front ? p.x>w/2 : daz>0;
+      const ty=Math.max(120, Math.min(h-120, h/2 - (dalt/45)*(h/2)));
+      el.style.left=(right? w-42 : 42)+'px'; el.style.top=ty+'px';
+      el.innerHTML=`<div class="ar-arrow">${right?'▶':'◀'}</div><div class="ar-tag">${it.name}${below?' (abaixo)':''}</div>`;
+    }
+    ov.appendChild(el);
+  });
+  set('ar-sub', anyView?'Astro no visor · centralize na mira':'Gire seguindo as setas');
+}
+function compassLetter(h){ const d=['N','NE','L','SE','S','SO','O','NO']; return d[Math.round(h/45)%8]; }
+function moonEmoji(phase,illum){
+  if(illum<0.08) return '🌑'; if(illum>0.92) return '🌕';
+  if(phase<0.5) return illum<0.5?'🌒':'🌔';
+  return illum<0.5?'🌘':'🌖';
+}
+function closeAR(){
+  arActive=false;
+  if(arRAF) cancelAnimationFrame(arRAF);
+  window.removeEventListener('deviceorientationabsolute', onOrient, true);
+  window.removeEventListener('deviceorientation', onOrient, true);
+  if(arStream){ arStream.getTracks().forEach(t=>t.stop()); arStream=null; }
+  if(document.getElementById('seg-ar').classList.contains('active')) setMode('map');
+}
+
+/* ======================================================================
+   PERFIS (localStorage, com fallback seguro)
+   ====================================================================== */
+const STORE='oort_lunar_profiles';
+function storeGet(){ try{ return JSON.parse(localStorage.getItem(STORE)||'[]'); }catch(_){ return []; } }
+function storeSet(a){ try{ localStorage.setItem(STORE, JSON.stringify(a)); }catch(_){ toast('Não foi possível salvar neste navegador'); } }
+
+function openProfiles(){ renderProfiles(); showOverlay('ov-profiles'); }
+function saveProfile(){
+  const name = document.getElementById('prof-name').value.trim() || ('Cena '+new Date().toLocaleDateString('pt-BR'));
+  if(!state.target){ toast('Coloque um alvo antes de salvar'); return; }
+  const arr = storeGet();
+  arr.unshift({
+    id:Date.now(), name,
+    target: state.target.getLatLng(),
+    observer: state.observer? state.observer.getLatLng():null,
+    when: state.when.toISOString(),
+    lineLen: state.lineLen, layer: state.layer
+  });
+  storeSet(arr); document.getElementById('prof-name').value='';
+  renderProfiles(); toast('Perfil salvo ✓');
+}
+function renderProfiles(){
+  const arr = storeGet(), box=document.getElementById('prof-list');
+  if(!arr.length){ box.innerHTML='<div class="empty">Nenhum perfil ainda.<br>Monte a cena no mapa e salve.</div>'; return; }
+  box.innerHTML = arr.map(p=>{
+    const d = new Date(p.when);
+    return `<div class="prof-item">
+      <div class="pi-main">
+        <div class="pi-name">${escapeHtml(p.name)}</div>
+        <div class="pi-sub">${d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} · ${p.target.lat.toFixed(3)}, ${p.target.lng.toFixed(3)}</div>
+      </div>
+      <div class="pi-act">
+        <button class="mini-btn load" onclick="loadProfile(${p.id})">Abrir</button>
+        <button class="mini-btn" onclick="delProfile(${p.id})">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function loadProfile(id){
+  const p = storeGet().find(x=>x.id===id); if(!p) return;
+  state.when = new Date(p.when); fp.setDate(state.when,false);
+  state.lineLen = p.lineLen||5; document.getElementById('len').value=state.lineLen; set('len-v',state.lineLen);
+  if(p.layer && p.layer!==state.layer){ map.removeLayer(layers[state.layer]); state.layer=p.layer; layers[state.layer].addTo(map); }
+  placeTarget(p.target);
+  if(p.observer){ if(!state.observer) toggleObserver(); state.observer.setLatLng(p.observer); }
+  else removeObserver();
+  map.setView(p.target, 15);
+  computeCelestial(); drawLines();
+  closeOverlay('ov-profiles'); toast('Perfil aberto: '+p.name);
+}
+function delProfile(id){ storeSet(storeGet().filter(x=>x.id!==id)); renderProfiles(); }
+
+/* ======================================================================
+   ALINHAMENTOS (varre 30 dias)
+   ====================================================================== */
+function openAlignments(){
+  const ok = state.observer && state.target;
+  document.getElementById('align-intro').style.display = ok?'none':'block';
+  document.getElementById('align-list').innerHTML = ok? '<div class="empty">Escolha Lua ou Sol para buscar.</div>'
+    : '';
+  showOverlay('ov-align');
+}
+function runAlignments(body){
+  if(!state.observer || !state.target){ toast('Precisa de observador + alvo'); return; }
+  const o=state.observer.getLatLng(), t=state.target.getLatLng();
+  const targetBearing = bearing(o.lat,o.lng,t.lat,t.lng);
+  const box=document.getElementById('align-list');
+  box.innerHTML='<div class="empty">Varrendo 30 dias…</div>';
+
+  setTimeout(()=>{
+    const results=[]; const start=new Date();
+    const stepMin=4, days=30, tol=1.2;
+    let prevDiff=null, prevRec=null;
+    for(let i=0;i<days*24*60/stepMin;i++){
+      const tm = new Date(start.getTime()+i*stepMin*60000);
+      let az,alt;
+      if(body==='moon'){ const mp=SunCalc.getMoonPosition(tm,o.lat,o.lng); az=(mp.azimuth*180/Math.PI+180)%360; alt=mp.altitude*180/Math.PI; }
+      else { const sp=SunCalc.getPosition(tm,o.lat,o.lng); az=(sp.azimuth*180/Math.PI+180)%360; alt=sp.altitude*180/Math.PI; }
+      if(alt < -1) continue;
+      let diff=Math.abs(az-targetBearing); if(diff>180)diff=360-diff;
+      if(diff<tol){
+        // pega o mínimo local
+        if(!prevRec || (tm-prevRec.time)>30*60000){
+          results.push({time:tm, az, alt, diff});
+          prevRec={time:tm};
+        } else if(diff < results[results.length-1].diff){
+          results[results.length-1]={time:tm, az, alt, diff};
+          prevRec={time:tm};
+        }
+      }
+    }
+    if(!results.length){ box.innerHTML='<div class="empty">Nenhum alinhamento nos próximos 30 dias.<br>Tente aumentar a distância observador↔alvo ou o outro astro.</div>'; return; }
+    const emo = body==='moon'?'🌕':'☀️';
+    box.innerHTML = results.slice(0,25).map(r=>{
+      const above = r.alt>0;
+      return `<div class="align-row" onclick="gotoAlign('${r.time.toISOString()}')">
+        <div class="align-icn">${emo}</div>
+        <div class="align-main">
+          <div class="align-when">${r.time.toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
+          <div class="align-detail">Azimute ${r.az.toFixed(1)}° · ${above?'acima':'abaixo'} do horizonte</div>
+        </div>
+        <div class="align-alt"><div class="a1">${r.alt.toFixed(0)}°</div><div class="a2">altitude</div></div>
+      </div>`;
+    }).join('');
+  },40);
+}
+function gotoAlign(iso){
+  state.when=new Date(iso); fp.setDate(state.when,false);
+  computeCelestial(); drawLines();
+  closeOverlay('ov-align'); openSheet(true);
+  toast('Cena ajustada para o alinhamento');
+}
+
+/* ======================================================================
+   TERRENO / HORIZONTE (elevação SRTM / Copernicus via Open-Meteo)
+   ====================================================================== */
+let terrDir='moon';
+const terrCache={};
+document.getElementById('terr-km').addEventListener('input', e=> set('terr-km-v', e.target.value));
+function pickTerrDir(btn){
+  document.querySelectorAll('#terr-dir button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); terrDir=btn.dataset.dir;
+}
+function openTerrain(){
+  const ok=!!state.observer;
+  document.getElementById('terrain-intro').style.display = ok?'none':'block';
+  if(!ok) document.getElementById('terrain-result').innerHTML='';
+  showOverlay('ov-terrain');
+}
+function closeTerrain(){ closeOverlay('ov-terrain'); if(state.lines.terrain){ map.removeLayer(state.lines.terrain); state.lines.terrain=null; } }
+
+async function fetchElevations(pts){
+  const lat=pts.map(p=>p[0].toFixed(5)).join(',');
+  const lon=pts.map(p=>p[1].toFixed(5)).join(',');
+  const url=`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`;
+  const r=await fetch(url); if(!r.ok) throw new Error('elev http '+r.status);
+  const j=await r.json(); if(!j.elevation) throw new Error('sem elevação');
+  return j.elevation;
+}
+async function analyzeTerrain(az, maxKm){
+  const o=state.observer.getLatLng();
+  const key=`${o.lat.toFixed(4)},${o.lng.toFixed(4)}|${az.toFixed(1)}|${maxKm}`;
+  if(terrCache[key]) return terrCache[key];
+  const N=60, pts=[[o.lat,o.lng]];
+  for(let i=1;i<=N;i++) pts.push(destPoint(o.lat,o.lng,az, maxKm*i/N));
+  const elev=await fetchElevations(pts);
+  const obsElev=elev[0], Re=6371000, k=0.13;
+  let prof=[], horizon=-90, ridge=null;
+  for(let i=1;i<=N;i++){
+    const dkm=maxKm*i/N, d=dkm*1000;
+    const drop=(d*d)/(2*Re)*(1-k);              // curvatura + refração
+    const ang=Math.atan2(elev[i]-obsElev-drop, d)*180/Math.PI;
+    prof.push({d:dkm, elev:elev[i], ang});
+    if(ang>horizon){ horizon=ang; ridge={d:dkm, elev:elev[i], ang}; }
+  }
+  const res={obsElev, prof, horizon, ridge, az, maxKm};
+  terrCache[key]=res; return res;
+}
+async function runTerrain(){
+  if(!state.observer){ toast('Coloque um observador primeiro'); return; }
+  const box=document.getElementById('terrain-result');
+  const btn=document.getElementById('terr-run');
+  const maxKm=+document.getElementById('terr-km').value;
+  let az, bodyAlt=null, bodyName='';
+  if(terrDir==='moon'){ az=state.moon.az; bodyAlt=state.moon.alt; bodyName='Lua'; }
+  else if(terrDir==='sun'){ az=state.sun.az; bodyAlt=state.sun.alt; bodyName='Sol'; }
+  else {
+    if(!state.target){ toast('Sem alvo no mapa'); return; }
+    const o=state.observer.getLatLng(), t=state.target.getLatLng();
+    az=bearing(o.lat,o.lng,t.lat,t.lng);
+  }
+  btn.disabled=true; box.innerHTML='<div class="empty">Baixando elevação do terreno…</div>';
+  try{
+    const r=await analyzeTerrain(az, maxKm);
+    // linha da direção no mapa
+    if(state.lines.terrain) map.removeLayer(state.lines.terrain);
+    const o=state.observer.getLatLng();
+    state.lines.terrain=L.polyline([[o.lat,o.lng], destPoint(o.lat,o.lng,az,maxKm)],
+      {color:'#4ADE80', weight:2, dashArray:'2,6', opacity:.9}).addTo(map);
+    renderTerrain(r, bodyAlt, bodyName, az);
+  }catch(err){
+    box.innerHTML='<div class="empty">Não consegui obter a elevação agora.<br>Verifique a conexão e tente de novo.</div>';
+  }finally{ btn.disabled=false; }
+}
+function renderTerrain(r, bodyAlt, bodyName, az){
+  const box=document.getElementById('terrain-result');
+  box.innerHTML=`
+    <canvas id="terrain-chart"></canvas>
+    <div class="terr-stats">
+      <div class="ts"><div class="k">Você (alt.)</div><div class="v">${r.obsElev.toFixed(0)}<small> m</small></div></div>
+      <div class="ts"><div class="k">Crista</div><div class="v">${r.ridge?r.ridge.elev.toFixed(0):'–'}<small> m · ${r.ridge?r.ridge.d.toFixed(1):'–'} km</small></div></div>
+      <div class="ts"><div class="k">Horizonte</div><div class="v">${r.horizon.toFixed(1)}<small>°</small></div></div>
+    </div>
+    <div id="terrain-verdict"></div>`;
+  drawTerrainChart(r, bodyAlt);
+  const vb=document.getElementById('terrain-verdict');
+  const dirTxt=`Azimute ${az.toFixed(0)}° · ${compassLetter(az)}`;
+  if(bodyAlt==null){
+    vb.innerHTML=`<div class="verdict"><div class="vicon">🎯</div><div class="vmain">
+      <div class="vtitle">Crista a ${r.horizon.toFixed(1)}° nessa direção</div>
+      <div class="vsub">${dirTxt}. Para aparecer atrás do objeto, a Lua/Sol precisa estar <b>acima de ${r.horizon.toFixed(1)}°</b> de altitude quando o azimute coincidir. Use “Encontrar alinhamentos” e compare a altitude listada com este valor.</div>
+    </div></div>`;
+    return;
+  }
+  const clear = bodyAlt - r.horizon;
+  if(bodyAlt<0){
+    vb.innerHTML=`<div class="verdict no"><div class="vicon">🌑</div><div class="vmain">
+      <div class="vtitle">${bodyName} abaixo do horizonte</div>
+      <div class="vsub">No horário atual a ${bodyName} está a ${bodyAlt.toFixed(1)}° (abaixo de 0°). Ajuste a data/hora.</div></div></div>`;
+  } else if(clear>=0){
+    vb.innerHTML=`<div class="verdict ok"><div class="vicon">✅</div><div class="vmain">
+      <div class="vtitle">${bodyName} livre da crista</div>
+      <div class="vsub">${dirTxt}. A ${bodyName} está a ${bodyAlt.toFixed(1)}°, <b>${clear.toFixed(1)}° acima</b> do relevo (crista a ${r.horizon.toFixed(1)}°). Visível nesse instante.</div></div></div>`;
+  } else {
+    vb.innerHTML=`<div class="verdict no"><div class="vicon">⛰️</div><div class="vmain">
+      <div class="vtitle">${bodyName} bloqueada pelo relevo</div>
+      <div class="vsub">${dirTxt}. A ${bodyName} está a ${bodyAlt.toFixed(1)}°, mas a crista sobe até ${r.horizon.toFixed(1)}°. Precisa subir mais <b>${(-clear).toFixed(1)}°</b> — avance o horário ou afaste-se do relevo.</div></div></div>`;
+  }
+}
+function drawTerrainChart(r, bodyAlt){
+  const cv=document.getElementById('terrain-chart'); if(!cv) return;
+  const dpr=window.devicePixelRatio||1;
+  const W=cv.clientWidth, H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr;
+  const g=cv.getContext('2d'); g.scale(dpr,dpr);
+  const pad={l:34,r:10,t:12,b:22};
+  const angs=r.prof.map(p=>p.ang);
+  let yMin=Math.min(0, Math.min(...angs), bodyAlt!=null?bodyAlt:0)-0.4;
+  let yMax=Math.max(0.5, Math.max(...angs), bodyAlt!=null?bodyAlt:0)+0.6;
+  const X=d=> pad.l + (d/r.maxKm)*(W-pad.l-pad.r);
+  const Y=a=> pad.t + (1-(a-yMin)/(yMax-yMin))*(H-pad.t-pad.b);
+
+  g.clearRect(0,0,W,H);
+  // grade
+  g.strokeStyle='rgba(255,255,255,.08)'; g.fillStyle='#8A94A6'; g.font='10px Inter, sans-serif'; g.lineWidth=1;
+  const yStep=(yMax-yMin)>12?5:(yMax-yMin>6?2:1);
+  for(let a=Math.ceil(yMin/yStep)*yStep; a<=yMax; a+=yStep){
+    g.beginPath(); g.moveTo(pad.l,Y(a)); g.lineTo(W-pad.r,Y(a)); g.stroke();
+    g.fillText(a+'°', 4, Y(a)+3);
+  }
+  for(let d=0; d<=r.maxKm; d+=Math.ceil(r.maxKm/5)){
+    g.fillText(d+'km', X(d)-6, H-6);
+  }
+  // linha 0° (horizonte geométrico)
+  g.strokeStyle='rgba(127,178,255,.5)'; g.setLineDash([4,4]);
+  g.beginPath(); g.moveTo(pad.l,Y(0)); g.lineTo(W-pad.r,Y(0)); g.stroke(); g.setLineDash([]);
+  // silhueta do terreno (ângulo de elevação por distância)
+  g.beginPath(); g.moveTo(X(0), Y(yMin));
+  r.prof.forEach(p=> g.lineTo(X(p.d), Y(p.ang)));
+  g.lineTo(X(r.maxKm), Y(yMin)); g.closePath();
+  const grad=g.createLinearGradient(0,pad.t,0,H); grad.addColorStop(0,'rgba(74,222,128,.35)'); grad.addColorStop(1,'rgba(74,222,128,.08)');
+  g.fillStyle=grad; g.fill();
+  g.strokeStyle='#4ADE80'; g.lineWidth=1.6; g.beginPath();
+  r.prof.forEach((p,i)=> i?g.lineTo(X(p.d),Y(p.ang)):g.moveTo(X(p.d),Y(p.ang))); g.stroke();
+  // crista
+  if(r.ridge){ g.fillStyle='#4ADE80'; g.beginPath(); g.arc(X(r.ridge.d),Y(r.ridge.ang),3.2,0,7); g.fill(); }
+  // altitude do astro
+  if(bodyAlt!=null){
+    const col = terrDir==='sun'? '#FF8A3D':'#F2C14E';
+    g.strokeStyle=col; g.lineWidth=1.8; g.setLineDash([6,4]);
+    g.beginPath(); g.moveTo(pad.l,Y(bodyAlt)); g.lineTo(W-pad.r,Y(bodyAlt)); g.stroke(); g.setLineDash([]);
+    g.fillStyle=col; g.font='bold 10px Inter, sans-serif';
+    g.fillText((terrDir==='sun'?'☀ ':'🌕 ')+bodyAlt.toFixed(1)+'°', W-pad.r-70, Y(bodyAlt)-5);
+  }
+}
+
+/* ======================================================================
+   EXPORTAR / COMPARTILHAR
+   ====================================================================== */
+function openExport(){ document.getElementById('export-canvas-wrap').innerHTML=''; showOverlay('ov-export'); }
+function doExport(){
+  const wrap=document.getElementById('export-canvas-wrap');
+  wrap.innerHTML='<div class="empty">Gerando imagem…</div>';
+  const node=document.getElementById('app');
+  html2canvas(node,{useCORS:true, allowTaint:false, backgroundColor:'#05070c', scale:Math.min(2,window.devicePixelRatio||1)})
+    .then(canvas=>{
+      wrap.innerHTML=''; wrap.appendChild(canvas);
+      const a=document.createElement('a');
+      a.href=canvas.toDataURL('image/png');
+      a.download='planejador-lunar-oort.png';
+      a.className='btn primary'; a.style.marginTop='10px'; a.textContent='⬇️ Baixar imagem';
+      wrap.appendChild(a);
+      // compartilhar nativo se possível
+      canvas.toBlob(blob=>{
+        if(navigator.canShare && navigator.canShare({files:[new File([blob],'oort.png',{type:'image/png'})]})){
+          const b=document.createElement('button'); b.className='btn'; b.style.marginTop='8px'; b.textContent='📤 Compartilhar';
+          b.onclick=()=>navigator.share({files:[new File([blob],'planejador-lunar-oort.png',{type:'image/png'})], title:'Planejador Lunar Oort'});
+          wrap.appendChild(b);
+        }
+      });
+    })
+    .catch(()=>{ wrap.innerHTML='<div class="empty">Não consegui capturar o mapa (tiles bloqueados). Tente a camada “Mapa/OSM”.</div>'; });
+}
+function openInMaps(which){
+  const mk = which==='observer'? state.observer : state.target;
+  if(!mk){ toast(which==='observer'?'Sem observador':'Sem alvo'); return; }
+  const {lat,lng}=mk.getLatLng();
+  window.open(`https://www.google.com/maps?q=${lat},${lng}`,'_blank');
+}
+function shareLink(){
+  if(!state.target){ toast('Coloque um alvo primeiro'); return; }
+  const t=state.target.getLatLng();
+  const p=new URLSearchParams();
+  p.set('t',`${t.lat.toFixed(6)},${t.lng.toFixed(6)}`);
+  if(state.observer){ const o=state.observer.getLatLng(); p.set('o',`${o.lat.toFixed(6)},${o.lng.toFixed(6)}`); }
+  p.set('d', state.when.toISOString()); p.set('l', state.lineLen); p.set('m', state.layer);
+  const url=location.origin+location.pathname+'#'+p.toString();
+  navigator.clipboard?.writeText(url).then(()=>toast('Link copiado ✓')).catch(()=>prompt('Copie o link:',url));
+}
+function loadFromHash(){
+  if(!location.hash) return;
+  const p=new URLSearchParams(location.hash.slice(1));
+  if(p.get('m') && layers[p.get('m')]){ map.removeLayer(layers[state.layer]); state.layer=p.get('m'); layers[state.layer].addTo(map); }
+  if(p.get('d')) { state.when=new Date(p.get('d')); fp.setDate(state.when,false); }
+  if(p.get('l')) { state.lineLen=+p.get('l'); document.getElementById('len').value=state.lineLen; set('len-v',state.lineLen); }
+  if(p.get('o')){ const [la,lo]=p.get('o').split(',').map(Number); toggleObserver(); state.observer.setLatLng([la,lo]); }
+  if(p.get('t')){ const [la,lo]=p.get('t').split(',').map(Number); placeTarget({lat:la,lng:lo}); map.setView([la,lo],15); }
+}
+
+/* ======================================================================
+   UTIL
+   ====================================================================== */
+function showOverlay(id){ document.getElementById(id).classList.add('show'); }
+function closeOverlay(id){ document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('show'); }));
+let toastT;
+function toast(msg){ const el=document.getElementById('toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('show'),2200); }
+function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+map.on('move zoom', ()=>{ /* rótulos são tooltips do leaflet, seguem sozinhos */ });
+
+/* ---------- INIT ---------- */
+loadFromHash();
+if(!state.target){
+  // Palco de exemplo: Cristo Redentor como alvo
+  placeTarget({lat:-22.951916, lng:-43.210487});
+  map.setView([-22.951916,-43.210487], 15);
+}
+openSheet(true);
+
+/* ======================================================================
+   PWA · instalação + service worker
+   ====================================================================== */
+let deferredPrompt=null;
+const chip=document.getElementById('install-chip');
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault(); deferredPrompt=e;
+  if(!standalone) chip.classList.add('show');
+});
+function doInstall(){
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.finally(()=>{ deferredPrompt=null; chip.classList.remove('show'); });
+  } else if(isIOS){
+    toast('No iPhone: toque em Compartilhar ⬆️ → “Adicionar à Tela de Início”');
+  }
+}
+window.addEventListener('appinstalled', ()=>{ chip.classList.remove('show'); toast('App instalado ✓'); });
+if(isIOS && !standalone) chip.classList.add('show');
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      reg.addEventListener('updatefound', ()=>{
+        const nw=reg.installing;
+        nw && nw.addEventListener('statechange', ()=>{
+          if(nw.state==='installed' && navigator.serviceWorker.controller) toast('Atualização disponível — reabra o app');
+        });
+      });
+    }).catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
