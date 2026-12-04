@@ -911,9 +911,9 @@ function project(az,alt){
   const w=window.innerWidth,h=window.innerHeight;
   const azr=az*DEG,altr=alt*DEG;
   const wx=Math.cos(altr)*Math.sin(azr), wy=Math.cos(altr)*Math.cos(azr), wz=Math.sin(altr);
-  const dx=R[0]*wx+R[3]*wy+R[6]*wz;
-  const dy=R[1]*wx+R[4]*wy+R[7]*wz;
-  const dz=R[2]*wx+R[5]*wy+R[8]*wz;
+  const dx=R[0]*wx+R[1]*wy+R[2]*wz;
+  const dy=R[3]*wx+R[4]*wy+R[5]*wz;
+  const dz=R[6]*wx+R[7]*wy+R[8]*wz;
   const front=dz<-0.02;
   const f=(w/2)/Math.tan((HFOV*DEG)/2);
   const denom=-dz;
