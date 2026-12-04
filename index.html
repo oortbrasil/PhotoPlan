@@ -437,6 +437,53 @@
   .map-label.sun{ border-color:var(--sun)!important; color:var(--sun)!important; }
   .map-label::before{ display:none!important; }
   .pin{ font-size:26px; text-align:center; line-height:30px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+
+  /* ===== NOVOS RECURSOS: Planejador 2D, AR Noturno, Astro & POIs ===== */
+  .timewrap{ display:flex; gap:6px; margin-top:8px; }
+  .timewrap .btn{ padding:10px 4px; font-size:12px; }
+  .ar-night-btn{
+    position:absolute; right:14px; bottom:calc(84px + var(--safe-b)); z-index:7;
+    background:rgba(8,11,18,.78); border:1px solid rgba(255,255,255,.14); color:var(--txt);
+    padding:9px 13px; border-radius:99px; font-family:'Space Grotesk'; font-weight:600; font-size:12px;
+    backdrop-filter:blur(10px); cursor:pointer;
+  }
+  #ar.night #ar-video{ filter:grayscale(1) brightness(.5) sepia(1) hue-rotate(-50deg) saturate(7); }
+  #ar.night #ar-hud, #ar.night #ar-fov-bar, #ar.night #ar-night-btn{ background:rgba(30,0,0,.7); border-color:rgba(255,80,80,.25); }
+  .ar-body.mw{
+    width:76px; height:76px; font-size:34px;
+    border:2px solid rgba(167,139,250,.7);
+    box-shadow:0 0 0 8px rgba(167,139,250,.08), 0 0 36px 10px rgba(167,139,250,.22);
+    background:radial-gradient(circle at 42% 38%, rgba(167,139,250,.16) 0%, transparent 62%);
+  }
+  .ar-label.mw{ border-color:rgba(167,139,250,.35); color:var(--sun-anti); }
+  .ar-arrow-body.mw{ background:rgba(167,139,250,.12); border-color:rgba(167,139,250,.5); }
+  .tabs{ display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+  .tabs button{
+    flex:1; min-width:96px; padding:10px 8px; border-radius:11px; border:1px solid var(--line);
+    background:var(--surface-2); color:var(--muted); font-family:'Space Grotesk'; font-weight:600;
+    font-size:12px; cursor:pointer; transition:.15s;
+  }
+  .tabs button.active{ background:var(--moon); color:#0A0D14; border-color:transparent; }
+  .field{ margin-bottom:8px; }
+  .field label{ font-size:11px; color:var(--muted); display:block; margin-bottom:4px; }
+  .field input, .field select{
+    width:100%; background:var(--surface-2); border:1px solid var(--line); color:var(--txt);
+    padding:10px 12px; border-radius:11px; font-size:14px; font-family:'Inter';
+  }
+  .result-card{
+    background:var(--surface-2); border:1px solid var(--line); border-radius:13px;
+    padding:12px; margin-top:10px; font-size:13px; line-height:1.65;
+  }
+  .result-card b{ font-family:'Space Grotesk'; }
+  .poi-item{
+    display:flex; gap:10px; align-items:center; padding:10px; border:1px solid var(--line);
+    border-radius:12px; background:var(--surface-2); margin-bottom:7px; cursor:pointer; transition:.15s;
+  }
+  .poi-item:active{ transform:scale(.99); }
+  .poi-item .pi-name{ font-weight:600; font-size:13px; }
+  .poi-item .pi-sub{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .meteor-row{ display:flex; gap:10px; align-items:center; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); margin-bottom:7px; }
+  .meteor-row .mi{ font-size:22px; }
 </style>
 </head>
 <body>
@@ -480,6 +527,8 @@
       <span id="ar-fov-lbl">FOV: 65°</span>
       <input type="range" id="ar-fov-slider" min="40" max="100" value="65" step="1">
     </div>
+
+    <button id="ar-night-btn" class="ar-night-btn" onclick="toggleARNight()">🌙 Noturno</button>
 
     <div id="ar-gate">
       <div style="font-size:48px">🔭</div>
@@ -531,6 +580,8 @@
     <button class="icon-btn" title="Perfil do horizonte (relevo)" onclick="openTerrain()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20l6-9 4 5 3-4 5 8z"/><circle cx="17" cy="6" r="2.4"/></svg>
     </button>
+    <button class="icon-btn" title="Astrofotografia & Time-lapse" onclick="openAstro()">🔭</button>
+    <button class="icon-btn" title="Pontos de interesse (POIs)" onclick="openPoi()">📍</button>
     <button class="icon-btn" title="Perfis salvos" onclick="openProfiles()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
     </button>
@@ -571,6 +622,48 @@
         <div class="card"><div class="k">Pôr</div><div class="v" id="c-sset" style="font-size:15px">–</div></div>
       </div>
 
+
+      <div class="section-label">Crepúsculos &amp; horas mágicas</div>
+      <div class="grid2">
+        <div class="card"><div class="k">Crepúsculo</div><div class="v" style="font-size:14px" id="x-dawn">–</div></div>
+        <div class="card"><div class="k">Fim do crepúsculo</div><div class="v" style="font-size:14px" id="x-dusk">–</div></div>
+        <div class="card"><div class="k">Hora dourada AM</div><div class="v" style="font-size:14px" id="x-gh-am">–</div></div>
+        <div class="card"><div class="k">Hora dourada PM</div><div class="v" style="font-size:14px" id="x-gh-pm">–</div></div>
+        <div class="card"><div class="k">Hora azul AM</div><div class="v" style="font-size:14px" id="x-bh-am">–</div></div>
+        <div class="card"><div class="k">Hora azul PM</div><div class="v" style="font-size:14px" id="x-bh-pm">–</div></div>
+      </div>
+
+      <div class="section-label">Via Láctea &amp; sombras</div>
+      <div class="grid2">
+        <div class="card"><div class="k">🌌 Centro galáctico</div><div class="v"><span id="x-mw-az">–</span><small>° az</small> · <span id="x-mw-alt">–</span><small>° alt</small></div></div>
+        <div class="card"><div class="k">Visibilidade</div><div class="v" style="font-size:15px" id="x-mw-vis">–</div></div>
+      </div>
+
+      <div class="range-wrap">
+        <label>Sombra de objeto de <b><span id="shadow-h-v">1,7</span> m</b></label>
+        <input type="range" id="shadow-h" min="0.5" max="30" step="0.1" value="1.7">
+        <div class="grid2" style="margin-top:8px">
+          <div class="card"><div class="k">Comprimento</div><div class="v"><span id="x-sh-len">–</span><small> m</small></div></div>
+          <div class="card"><div class="k">Direção</div><div class="v"><span id="x-sh-az">–</span><small>°</small></div></div>
+        </div>
+      </div>
+
+      <div class="section-label">Viajar no tempo</div>
+      <div class="timewrap">
+        <button class="btn ghost" onclick="shiftTime(-1440)">−1 d</button>
+        <button class="btn ghost" onclick="shiftTime(-60)">−1 h</button>
+        <button class="btn ghost" onclick="shiftTime(60)">+1 h</button>
+        <button class="btn ghost" onclick="shiftTime(1440)">+1 d</button>
+      </div>
+
+      <div class="section-label">Atalhos rápidos</div>
+      <div class="btn-row">
+        <button class="btn ghost" onclick="goGoldenHour()">✨ Hora dourada</button>
+        <button class="btn ghost" onclick="setMode('ar')">🔭 AR</button>
+        <button class="btn ghost" onclick="openAstro()">⭐ Astro</button>
+        <button class="btn ghost" onclick="openPoi()">📍 POIs</button>
+      </div>
+
       <div class="section-label">Ajustes</div>
       <input type="text" id="datepick" class="flatpickr-input" placeholder="📅 Data e hora do planejamento">
       <div class="range-wrap">
@@ -601,6 +694,40 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
     Instalar app
   </button>
+</div>
+
+
+<!-- MODAL: ASTROFOTOGRAFIA & TIME-LAPSE -->
+<div class="overlay" id="ov-astro">
+  <div class="modal">
+    <div class="modal-head"><h2>Astrofotografia &amp; Time-lapse</h2><button class="x" onclick="closeOverlay('ov-astro')">✕</button></div>
+    <div class="tabs" id="astro-tabs">
+      <button class="active" data-tab="stars" onclick="astroTab('stars')">⭐ Estrelas</button>
+      <button data-tab="trails" onclick="astroTab('trails')">💫 Rastros</button>
+      <button data-tab="meteors" onclick="astroTab('meteors')">☄️ Meteoros</button>
+      <button data-tab="lapse" onclick="astroTab('lapse')">⏱ Time-lapse</button>
+      <button data-tab="eclipses" onclick="astroTab('eclipses')">🌑 Eclipses</button>
+    </div>
+    <div id="astro-body"></div>
+  </div>
+</div>
+
+<!-- MODAL: POIs -->
+<div class="overlay" id="ov-poi">
+  <div class="modal">
+    <div class="modal-head"><h2>Pontos de interesse</h2><button class="x" onclick="closeOverlay('ov-poi')">✕</button></div>
+    <div class="hint">Encontre locais próximos do observador ou do GPS na Wikipédia. Toque em um resultado para marcá-lo como alvo no mapa.</div>
+    <div class="field" style="margin-top:10px">
+      <label>Raio de busca</label>
+      <select id="poi-radius">
+        <option value="2">2 km</option>
+        <option value="5">5 km</option>
+        <option value="10" selected>10 km</option>
+      </select>
+    </div>
+    <button class="btn primary" onclick="searchPOI()">🔎 Buscar POIs por perto</button>
+    <div id="poi-list" style="margin-top:12px"></div>
+  </div>
 </div>
 
 <!-- MODAL: PERFIS -->
@@ -851,6 +978,7 @@ function renderInfo(){
   set('c-saz',s.az.toFixed(1)); set('c-salt',s.alt.toFixed(1));
   set('c-srise',fmtTime(s.rise)); set('c-sset',fmtTime(s.set));
   drawMoonGlyph();
+  if(typeof computeExtras === 'function') computeExtras();
 }
 const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
 
@@ -1407,7 +1535,7 @@ const arElements = {};
 function ensureARTargets(){
   const overlay = document.getElementById('ar-overlay');
   /* Body targets (quando visível no visor) */
-  ['moon','sun'].forEach(key=>{
+  ['moon','sun','mw'].forEach(key=>{
     if(arElements[key]) return;
     /* Target wrapper */
     const wrap = document.createElement('div');
@@ -1462,6 +1590,11 @@ function updateARTargets(){
     { key:'sun',  az:s.az, alt:s.alt, emo:'☀️', name:'Sol',
       altStr: s.alt.toFixed(1)+'° · '+s.az.toFixed(0)+'°' }
   ];
+  if(typeof getMilkyWay === 'function'){
+    const mw = getMilkyWay();
+    items.push({ key:'mw', az:mw.az, alt:mw.alt, emo:'🌌', name:'Via Láctea',
+      altStr: mw.alt.toFixed(1)+'° · '+mw.az.toFixed(0)+'°' });
+  }
 
   let anyView = false;
 
@@ -1911,6 +2044,287 @@ if('serviceWorker' in navigator){
       });
     }).catch(()=>{});
   });
+}
+</script>
+
+<script>
+/* ======================================================================
+   NOVOS RECURSOS — Planejador 2D avançado, AR Noturno, Astro & POIs
+   ====================================================================== */
+
+/* ---------- Via Láctea: centro galáctico (Sgr A*) ---------- */
+function getMilkyWay(){
+  const ref = getReferenceCoords();
+  const t = state.when;
+  const jd = t.getTime()/86400000 + 2440587.5;
+  const T = (jd - 2451545.0)/36525;
+  let gmst = 280.46061837 + 360.98564736629*(jd-2451545.0) + 0.000387933*T*T;
+  gmst = ((gmst % 360) + 360) % 360;
+  const lst = ((gmst + ref.lng) % 360 + 360) % 360;
+  const ra = 266.4168, dec = -29.0078;
+  const H = ((lst - ra) % 360 + 360) % 360;
+  const lat = ref.lat*DEG, decR = dec*DEG, Hr = H*DEG;
+  const alt = Math.asin(Math.sin(lat)*Math.sin(decR) + Math.cos(lat)*Math.cos(decR)*Math.cos(Hr));
+  const az = Math.atan2(Math.sin(Hr), Math.cos(Hr)*Math.sin(lat) - Math.tan(decR)*Math.cos(lat));
+  return { az: ((az*RAD + 180 + 360) % 360), alt: alt*RAD };
+}
+
+/* ---------- Hora azul: Sol entre -6° e -4° ---------- */
+function findBlueHour(t, lat, lng){
+  const res = { am:'—', pm:'—' };
+  [['am',0],['pm',12]].forEach(([period,hour])=>{
+    const start = new Date(t); start.setHours(hour,0,0,0);
+    let first=null, last=null;
+    for(let i=0;i<720;i++){
+      const d = new Date(start.getTime() + i*60000);
+      const alt = SunCalc.getPosition(d, lat, lng).altitude * RAD;
+      if(alt > -6 && alt < -4){ if(!first) first=d; last=d; }
+    }
+    if(first) res[period] = fmtTime(first) + '–' + fmtTime(last);
+  });
+  return res;
+}
+
+/* ---------- Crepúsculos, horas mágicas, sombras e Via Láctea ---------- */
+function computeExtras(){
+  const ref = getReferenceCoords();
+  const { lat, lng } = ref;
+  const t = state.when;
+  const st = SunCalc.getTimes(t, lat, lng);
+
+  set('x-dawn', fmtTime(st.dawn));
+  set('x-dusk', fmtTime(st.dusk));
+  set('x-gh-am', fmtTime(st.sunrise) + '–' + fmtTime(st.goldenHourEnd));
+  set('x-gh-pm', fmtTime(st.goldenHourStart) + '–' + fmtTime(st.sunset));
+
+  const bh = findBlueHour(t, lat, lng);
+  set('x-bh-am', bh.am);
+  set('x-bh-pm', bh.pm);
+
+  const mw = getMilkyWay();
+  set('x-mw-az', mw.az.toFixed(0));
+  set('x-mw-alt', mw.alt.toFixed(0));
+  set('x-mw-vis', mw.alt > 10 ? 'Boa' : (mw.alt > 0 ? 'Baixa' : 'Abaixo do horizonte'));
+
+  const h = +document.getElementById('shadow-h').value || 1.7;
+  if(state.sun.alt > 0.5){
+    set('x-sh-len', (h / Math.tan(state.sun.alt*DEG)).toFixed(1));
+    set('x-sh-az', ((state.sun.az + 180) % 360).toFixed(0));
+  } else {
+    set('x-sh-len', '—');
+    set('x-sh-az', '—');
+  }
+}
+
+document.getElementById('shadow-h').addEventListener('input', e=>{
+  set('shadow-h-v', (+e.target.value).toFixed(1).replace('.', ','));
+  computeExtras();
+});
+
+/* ---------- Viagem no tempo ---------- */
+function shiftTime(minutes){
+  state.when = new Date(state.when.getTime() + minutes*60000);
+  fp.setDate(state.when, false);
+  refresh();
+  toast(minutes > 0 ? 'Avançou ' + (minutes>=1440 ? (minutes/1440)+' dia(s)' : (minutes/60)+' h')
+                    : 'Voltou ' + (Math.abs(minutes)>=1440 ? (Math.abs(minutes)/1440)+' dia(s)' : (Math.abs(minutes)/60)+' h'));
+}
+
+/* ---------- Ir para a próxima hora dourada ---------- */
+function goGoldenHour(){
+  const ref = getReferenceCoords();
+  const st = SunCalc.getTimes(state.when, ref.lat, ref.lng);
+  let target = st.goldenHourStart;
+  if(!target || target <= state.when){
+    const next = new Date(state.when.getTime() + 86400000);
+    target = SunCalc.getTimes(next, ref.lat, ref.lng).sunrise;
+  }
+  state.when = target;
+  fp.setDate(state.when, false);
+  refresh();
+  toast('Ajustado para a hora dourada');
+}
+
+/* ---------- AR Noturno ---------- */
+function toggleARNight(){
+  const ar = document.getElementById('ar');
+  const on = ar.classList.toggle('night');
+  document.getElementById('ar-night-btn').textContent = on ? '☀️ Normal' : '🌙 Noturno';
+  toast(on ? 'Modo noturno ativado — preserva a visão no escuro' : 'Modo noturno desativado');
+}
+
+/* ======================================================================
+   ASTROFOTOGRAFIA & TIME-LAPSE
+   ====================================================================== */
+const SENSORS = {
+  ff24:  { name:'Full frame 24 MP', N:6000, p:6.0 },
+  ff45:  { name:'Full frame 45 MP', N:8192, p:4.4 },
+  apsc24:{ name:'APS-C 24 MP', N:6000, p:3.9 },
+  mft20: { name:'Micro 4/3 20 MP', N:5184, p:3.3 },
+  phone12:{ name:'Celular 12 MP', N:4032, p:1.9 },
+  phone48:{ name:'Celular 48 MP', N:8000, p:0.8 }
+};
+
+function openAstro(){ showOverlay('ov-astro'); astroTab('stars'); }
+function astroTab(tab){
+  document.querySelectorAll('#astro-tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+  const box = document.getElementById('astro-body');
+  if(tab==='stars'){
+    box.innerHTML = `
+      <div class="hint">Calcula o tempo máximo de exposição para estrelas pontuais, antes de virarem rastros.</div>
+      <div class="field" style="margin-top:10px"><label>Câmera / sensor</label>
+        <select id="as-sensor">${Object.entries(SENSORS).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('')}</select></div>
+      <div class="field"><label>Distância focal (mm)</label><input id="as-focal" type="number" value="24" min="4" max="1200" step="0.5"></div>
+      <div class="field"><label>Declinação do enquadramento (°, opcional)</label><input id="as-dec" type="number" value="0" min="-90" max="90" step="1"></div>
+      <button class="btn primary" onclick="calcSpotStars()">Calcular exposição</button>
+      <div class="result-card" id="as-result">Preencha os dados e calcule.</div>`;
+  }
+  else if(tab==='trails'){
+    box.innerHTML = `
+      <div class="hint">Planeje uma sequência de rastros de estrelas: número de fotos, tempo total e arco percorrido.</div>
+      <div class="field" style="margin-top:10px"><label>Exposição por foto (s)</label><input id="tr-exp" type="number" value="20" min="1" max="600"></div>
+      <div class="field"><label>Intervalo entre fotos (s)</label><input id="tr-gap" type="number" value="2" min="0" max="600"></div>
+      <div class="field"><label>Duração desejada (min)</label><input id="tr-dur" type="number" value="60" min="1" max="1440"></div>
+      <button class="btn primary" onclick="calcTrails()">Calcular sequência</button>
+      <div class="result-card" id="tr-result">Preencha os dados e calcule.</div>`;
+  }
+  else if(tab==='meteors'){
+    const showers = [
+      ['Quadrântidas','3–4 jan','120','Boötes'],
+      ['Eta Aquáridas','5–6 mai','50','Aquário'],
+      ['Delta Aquáridas','29–30 jul','25','Aquário'],
+      ['Perseidas','12–13 ago','100','Perseu'],
+      ['Orionídeas','21–22 out','20','Órion'],
+      ['Leônidas','17–18 nov','15','Leão'],
+      ['Geminídeas','13–14 dez','150','Gêmeos'],
+      ['Úrsidas','22–23 dez','10','Ursa Maior']
+    ];
+    box.innerHTML = `
+      <div class="hint">Principais chuvas de meteoros. O ZHR é a taxa estimada em condições ideais; a taxa real depende do céu e do horário.</div>
+      <div style="margin-top:12px">${showers.map(s=>`
+        <div class="meteor-row">
+          <div class="mi">☄️</div>
+          <div style="flex:1"><div class="pi-name">${s[0]}</div><div class="pi-sub">Pico: ${s[1]} · Radiante: ${s[3]}</div></div>
+          <div style="text-align:right"><b>${s[2]}</b><div class="pi-sub">ZHR/h</div></div>
+        </div>`).join('')}</div>`;
+  }
+  else if(tab==='lapse'){
+    box.innerHTML = `
+      <div class="hint">Calcula intervalo, número de fotos e duração final do vídeo. O timer serve para exposições longas.</div>
+      <div class="field" style="margin-top:10px"><label>Intervalo entre fotos (s)</label><input id="tl-int" type="number" value="5" min="1" max="3600"></div>
+      <div class="field"><label>Número de fotos</label><input id="tl-shots" type="number" value="300" min="2" max="100000"></div>
+      <div class="field"><label>Exposição por foto (s)</label><input id="tl-exp" type="number" value="10" min="0" max="3600"></div>
+      <button class="btn primary" onclick="calcLapse()">Calcular time-lapse</button>
+      <div class="result-card" id="tl-result">Preencha os dados e calcule.</div>
+      <div class="section-label">Timer de exposição longa</div>
+      <div class="field"><label>Duração da exposição (min)</label><input id="tm-min" type="number" value="5" min="0" max="120" step="0.5"></div>
+      <button class="btn primary" onclick="startExpTimer()">Iniciar timer</button>
+      <div class="result-card" id="tm-status">Timer parado.</div>`;
+  }
+  else if(tab==='eclipses'){
+    box.innerHTML = `
+      <div class="hint">Próximos eclipses relevantes. Confirme a visibilidade, o horário local e a duração para a sua cidade antes de planejar.</div>
+      <div style="margin-top:12px">
+        <div class="meteor-row"><div class="mi">🌑</div><div style="flex:1"><div class="pi-name">06/02/2027 — Eclipse solar anular</div><div class="pi-sub">Faixa de totalidade/anular em partes da América do Sul e Atlântico</div></div></div>
+        <div class="meteor-row"><div class="mi">🌕</div><div style="flex:1"><div class="pi-name">20/02/2027 — Eclipse lunar penumbral</div><div class="pi-sub">Lua atravessa a penumbra da Terra</div></div></div>
+        <div class="meteor-row"><div class="mi">🌑</div><div style="flex:1"><div class="pi-name">02/08/2027 — Eclipse solar total</div><div class="pi-sub">Faixa passa pelo norte da África, Oriente Médio e oceano Índico</div></div></div>
+        <div class="meteor-row"><div class="mi">🌕</div><div style="flex:1"><div class="pi-name">17/08/2027 — Eclipse lunar penumbral</div><div class="pi-sub">Lua atravessa a penumbra da Terra</div></div></div>
+      </div>
+      <a class="btn ghost" style="margin-top:10px" href="https://www.timeanddate.com/eclipse/" target="_blank" rel="noopener">Ver calendário completo de eclipses</a>`;
+  }
+}
+
+function calcSpotStars(){
+  const s = SENSORS[document.getElementById('as-sensor').value];
+  const f = +document.getElementById('as-focal').value || 24;
+  const dec = +document.getElementById('as-dec').value || 0;
+  const npf = ((35*s.N + 30*s.p) / f) / Math.max(0.1, Math.cos(dec*DEG));
+  const rule500 = 500 / f;
+  document.getElementById('as-result').innerHTML = `
+    <b>Regra NPF:</b> até <b>${npf.toFixed(1)} s</b> por foto.<br>
+    <b>Regra dos 500:</b> até <b>${rule500.toFixed(1)} s</b> por foto.<br>
+    <span style="color:var(--muted);font-size:11.5px">Use a NPF como limite mais conservador. Em grande-angular, comece um pouco abaixo do valor calculado e faça um teste.</span>`;
+}
+
+function calcTrails(){
+  const exp = +document.getElementById('tr-exp').value || 20;
+  const gap = +document.getElementById('tr-gap').value || 2;
+  const dur = +document.getElementById('tr-dur').value || 60;
+  const frames = Math.max(1, Math.ceil((dur*60) / (exp + gap)));
+  const total = frames * (exp + gap);
+  const arc = (total/3600) * 15;
+  document.getElementById('tr-result').innerHTML = `
+    <b>Fotos:</b> ${frames}<br>
+    <b>Tempo total da sequência:</b> ${(total/60).toFixed(1)} min<br>
+    <b>Arco aproximado das estrelas:</b> ${arc.toFixed(1)}°<br>
+    <span style="color:var(--muted);font-size:11.5px">Cada hora corresponde a cerca de 15° de rotação aparente do céu.</span>`;
+}
+
+function calcLapse(){
+  const int = +document.getElementById('tl-int').value || 5;
+  const shots = +document.getElementById('tl-shots').value || 300;
+  const exp = +document.getElementById('tl-exp').value || 0;
+  const capture = shots * (int + exp);
+  document.getElementById('tl-result').innerHTML = `
+    <b>Fotos:</b> ${shots}<br>
+    <b>Tempo de captura:</b> ${(capture/60).toFixed(1)} min (${(capture/3600).toFixed(2)} h)<br>
+    <b>Vídeo a 30 fps:</b> ${(shots/30).toFixed(1)} s<br>
+    <b>Vídeo a 24 fps:</b> ${(shots/24).toFixed(1)} s<br>
+    <span style="color:var(--muted);font-size:11.5px">Para um clipe de 10 s a 30 fps, use cerca de 300 fotos.</span>`;
+}
+
+let expTimer = null;
+function startExpTimer(){
+  const min = +document.getElementById('tm-min').value || 0;
+  const total = Math.round(min*60);
+  if(expTimer) clearInterval(expTimer);
+  const el = document.getElementById('tm-status');
+  let left = total;
+  const tick = ()=>{
+    if(left <= 0){ clearInterval(expTimer); expTimer=null; el.innerHTML='<b>Exposição concluída ✓</b>'; toast('Exposição concluída'); return; }
+    const m = Math.floor(left/60), s = left%60;
+    el.innerHTML = `Expondo… <b>${m}:${String(s).padStart(2,'0')}</b> restantes`;
+    left--;
+  };
+  tick();
+  expTimer = setInterval(tick, 1000);
+}
+
+/* ======================================================================
+   POIs — busca geográfica da Wikipédia
+   ====================================================================== */
+function openPoi(){ showOverlay('ov-poi'); document.getElementById('poi-list').innerHTML=''; }
+
+async function searchPOI(){
+  const ref = getReferenceCoords();
+  const radius = Math.min(10, +document.getElementById('poi-radius').value || 10);
+  const box = document.getElementById('poi-list');
+  box.innerHTML = '<div class="empty">Buscando pontos de interesse…</div>';
+  const url = `https://pt.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${ref.lat}|${ref.lng}&gsradius=${radius*1000}&gslimit=25&format=json&origin=*`;
+  try{
+    const r = await fetch(url);
+    const j = await r.json();
+    const pages = (j.query && j.query.geosearch) ? j.query.geosearch : [];
+    if(!pages.length){ box.innerHTML = '<div class="empty">Nenhum POI encontrado neste raio.</div>'; return; }
+    box.innerHTML = pages.map(p=>`
+      <div class="poi-item" onclick="placePOI(${p.lat},${p.lon},'${encodeURIComponent(p.title)}')">
+        <div style="font-size:20px">📍</div>
+        <div style="flex:1;min-width:0">
+          <div class="pi-name">${p.title}</div>
+          <div class="pi-sub">${p.lat.toFixed(4)}, ${p.lon.toFixed(4)} · ${Math.round(p.dist)} m</div>
+        </div>
+      </div>`).join('');
+  }catch(err){
+    box.innerHTML = '<div class="empty">Não foi possível consultar a Wikipédia agora.<br>Verifique a conexão e tente novamente.</div>';
+  }
+}
+
+function placePOI(lat, lon, titleEnc){
+  const title = decodeURIComponent(titleEnc);
+  placeTarget([lat, lon]);
+  closeOverlay('ov-poi');
+  map.setView([lat, lon], 15);
+  toast('POI definido como alvo: ' + title);
 }
 </script>
 </body>
