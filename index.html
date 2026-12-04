@@ -192,39 +192,113 @@
   #ar.show{ display:block; }
   #ar video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #ar-overlay{ position:absolute; inset:0; overflow:hidden; }
+
+  /* Horizon line */
+  #ar-horizon{
+    position:absolute; left:0; right:0; height:1px;
+    background:linear-gradient(90deg,transparent 0%,rgba(127,178,255,.22) 20%,rgba(127,178,255,.38) 50%,rgba(127,178,255,.22) 80%,transparent 100%);
+    pointer-events:none; z-index:4;
+    transition: top .08s linear;
+  }
+  #ar-horizon::before{
+    content:''; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    padding:1px 7px; font-size:9px; font-family:'Space Grotesk'; font-weight:600; letter-spacing:.8px;
+    color:rgba(127,178,255,.5); white-space:nowrap;
+  }
+
+  /* Compass strip */
+  #ar-compass-strip{
+    position:absolute; top:calc(62px + var(--safe-t)); left:0; right:0; height:28px; z-index:5;
+    pointer-events:none; overflow:hidden;
+  }
+  #ar-compass-strip canvas{ position:absolute; top:0; left:0; }
+
+  /* AR body targets */
   .ar-target{
-    position:absolute; transform:translate(-50%,-50%); transition:opacity .15s;
-    display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none;
-    text-shadow:0 1px 4px #000; max-width:190px;
+    position:absolute; pointer-events:none;
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    will-change:transform; transform:translate(-50%,-50%);
   }
-  .ar-ring{
-    width:64px; height:64px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    font-size:30px; box-shadow:0 0 22px 4px rgba(242,193,78,.55), inset 0 0 12px rgba(0,0,0,.4);
+  .ar-body{
+    position:relative; display:flex; align-items:center; justify-content:center;
+    border-radius:50%;
   }
-  .ar-ring.moon{ border:3px solid var(--moon); }
-  .ar-ring.sun{ border:3px solid var(--sun); box-shadow:0 0 22px 4px rgba(255,138,61,.55), inset 0 0 12px rgba(0,0,0,.4); }
-  .ar-tag{
-    font-family:'Space Grotesk'; font-weight:600; font-size:11.5px;
-    background:rgba(0,0,0,.68); padding:3px 8px; border-radius:8px;
-    white-space:nowrap; text-align:center;
+  .ar-body.moon{
+    width:62px; height:62px; font-size:30px;
+    border:2px solid rgba(242,193,78,.7);
+    box-shadow:0 0 0 6px rgba(242,193,78,.08), 0 0 28px 6px rgba(242,193,78,.22);
+    background:radial-gradient(circle at 40% 38%, rgba(242,193,78,.14) 0%, transparent 70%);
   }
-  .ar-arrow{ font-size:22px; }
+  .ar-body.sun{
+    width:68px; height:68px; font-size:33px;
+    border:2px solid rgba(255,138,61,.7);
+    box-shadow:0 0 0 8px rgba(255,138,61,.07), 0 0 36px 10px rgba(255,138,61,.22);
+    background:radial-gradient(circle at 42% 38%, rgba(255,220,80,.18) 0%, transparent 60%);
+  }
+  /* Sun rays animation */
+  .ar-body.sun::before{
+    content:''; position:absolute; inset:-8px;
+    border-radius:50%;
+    background:conic-gradient(rgba(255,138,61,.15) 0deg, transparent 20deg, rgba(255,138,61,.1) 40deg, transparent 60deg, rgba(255,138,61,.12) 80deg, transparent 100deg, rgba(255,138,61,.1) 120deg, transparent 140deg, rgba(255,138,61,.15) 160deg, transparent 180deg, rgba(255,138,61,.1) 200deg, transparent 220deg, rgba(255,138,61,.12) 240deg, transparent 260deg, rgba(255,138,61,.1) 280deg, transparent 300deg, rgba(255,138,61,.15) 320deg, transparent 340deg, rgba(255,138,61,.1) 360deg);
+    animation: sunspin 12s linear infinite;
+  }
+  @keyframes sunspin{ to{ transform:rotate(360deg); } }
+
+  .ar-label{
+    font-family:'Space Grotesk'; font-weight:600; font-size:11px; letter-spacing:.2px;
+    color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.7);
+    white-space:nowrap; background:rgba(0,0,0,.45); padding:2px 7px; border-radius:6px;
+    backdrop-filter:blur(4px);
+  }
+  .ar-label.moon{ border:1px solid rgba(242,193,78,.3); color:var(--moon); }
+  .ar-label.sun{ border:1px solid rgba(255,138,61,.3); color:var(--sun); }
+
+  /* Off-screen arrow indicator */
+  .ar-arrow-wrap{
+    position:absolute; display:flex; flex-direction:column; align-items:center; gap:4px;
+    pointer-events:none; will-change:transform; transform:translate(-50%,-50%);
+  }
+  .ar-arrow-body{
+    width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:12px; border:1.5px solid;
+  }
+  .ar-arrow-body.moon{ background:rgba(242,193,78,.12); border-color:rgba(242,193,78,.5); }
+  .ar-arrow-body.sun{ background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.5); }
+  .ar-arrow-ptr{ font-size:18px; line-height:1; }
+
+  /* Altitude bars — vertical ticks */
+  #ar-alt-scale{
+    position:absolute; right:14px; top:50%; transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:0; z-index:4; pointer-events:none;
+  }
+  .alt-tick{
+    display:flex; align-items:center; gap:5px; height:22px;
+  }
+  .alt-tick span{ font-family:'Space Grotesk'; font-size:9px; color:rgba(255,255,255,.35); font-variant-numeric:tabular-nums; }
+  .alt-tick::before{ content:''; width:10px; height:1px; background:rgba(255,255,255,.18); }
+
   #ar-hud{
-    position:absolute; top:calc(68px + var(--safe-t)); left:50%; transform:translateX(-50%);
-    background:rgba(10,13,20,.72); backdrop-filter:blur(10px); border:1px solid var(--line);
-    padding:8px 16px; border-radius:14px; text-align:center; z-index:5; max-width:92vw;
+    position:absolute; top:calc(100px + var(--safe-t)); left:50%; transform:translateX(-50%);
+    background:rgba(8,11,18,.78); backdrop-filter:blur(14px) saturate(130%);
+    border:1px solid rgba(255,255,255,.1); border-radius:16px;
+    padding:9px 18px 9px; text-align:center; z-index:6; max-width:92vw;
+    box-shadow:0 8px 32px rgba(0,0,0,.5);
   }
-  #ar-hud .heading{ font-family:'Space Grotesk'; font-weight:700; font-size:21px; font-variant-numeric:tabular-nums; }
-  #ar-hud .heading small{ font-size:12px; color:var(--muted); }
-  #ar-hud .sub{ font-size:11px; color:var(--muted); margin-top:2px; }
-  #ar-hud .gps-badge{ font-size:10px; color:var(--ok); margin-top:3px; font-variant-numeric:tabular-nums; }
-  #ar-crosshair{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:3; opacity:.55; }
+  #ar-hud .heading{
+    font-family:'Space Grotesk'; font-weight:700; font-size:22px;
+    font-variant-numeric:tabular-nums; letter-spacing:-.3px;
+  }
+  #ar-hud .heading .dir{ font-size:13px; color:var(--moon); font-weight:600; margin-left:4px; }
+  #ar-hud .sub{ font-size:11px; color:var(--muted); margin-top:1px; letter-spacing:.2px; }
+  #ar-hud .gps-badge{ font-size:9.5px; color:var(--ok); margin-top:4px; font-variant-numeric:tabular-nums; }
+  #ar-crosshair{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:3; }
+
   #ar-gate{
     position:absolute; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    text-align:center; padding:34px; gap:14px; background:radial-gradient(circle at 50% 40%, #14203a, #05070c);
+    text-align:center; padding:34px; gap:16px; background:radial-gradient(circle at 50% 40%, #0d1a2e, #05070c);
   }
-  #ar-gate .big{ font-family:'Space Grotesk'; font-weight:700; font-size:22px; }
-  #ar-gate p{ color:var(--muted); font-size:14px; max-width:320px; line-height:1.5; margin:0; }
+  #ar-gate .big{ font-family:'Space Grotesk'; font-weight:700; font-size:24px; }
+  #ar-gate p{ color:var(--muted); font-size:14px; max-width:320px; line-height:1.6; margin:0; }
 
   /* ===== WATERMARK ===== */
   #wm{
@@ -361,20 +435,41 @@
   <div id="ar">
     <video id="ar-video" autoplay muted playsinline></video>
     <div id="ar-overlay"></div>
-    <svg id="ar-crosshair" width="46" height="46" viewBox="0 0 46 46" fill="none" stroke="#fff" stroke-width="1.6" opacity=".55">
-      <circle cx="23" cy="23" r="10"/><line x1="23" y1="0" x2="23" y2="13"/><line x1="23" y1="33" x2="23" y2="46"/>
-      <line x1="0" y1="23" x2="13" y2="23"/><line x1="33" y1="23" x2="46" y2="23"/>
+
+    <!-- Horizon line -->
+    <div id="ar-horizon"></div>
+
+    <!-- Compass strip -->
+    <div id="ar-compass-strip"><canvas id="ar-compass-canvas"></canvas></div>
+
+    <!-- Altitude scale -->
+    <div id="ar-alt-scale"></div>
+
+    <!-- Crosshair -->
+    <svg id="ar-crosshair" width="52" height="52" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="26" cy="26" r="11" stroke="rgba(255,255,255,.45)" stroke-width="1.2"/>
+      <circle cx="26" cy="26" r="2" fill="rgba(255,255,255,.5)"/>
+      <line x1="26" y1="4" x2="26" y2="14" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
+      <line x1="26" y1="38" x2="26" y2="48" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
+      <line x1="4" y1="26" x2="14" y2="26" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
+      <line x1="38" y1="26" x2="48" y2="26" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
     </svg>
+
     <div id="ar-hud">
-      <div class="heading"><span id="ar-heading">--</span>°<small id="ar-compass"> N</small> · <span id="ar-pitch">--</span>°</div>
+      <div class="heading"><span id="ar-heading">---</span>°<span class="dir" id="ar-compass-dir">N</span> &thinsp;·&thinsp; <span id="ar-pitch">0</span>°</div>
       <div class="sub" id="ar-sub">Aponte o celular para o céu</div>
       <div class="gps-badge" id="ar-gps">📍 Obtendo GPS…</div>
     </div>
+
     <div id="ar-gate">
-      <div class="big">🌙 Realidade Aumentada</div>
-      <p>Aponte a câmera para o céu e veja exatamente onde a Lua e o Sol estão a partir da sua localização GPS atual.</p>
-      <button class="btn primary" style="max-width:260px" onclick="startAR()">Ativar GPS, câmera e bússola</button>
-      <p style="font-size:12px;opacity:.7">Para melhor precisão da bússola, faça um movimento em ∞ com o celular longe de ímãs/capas magnéticas.</p>
+      <div style="font-size:48px">🔭</div>
+      <div class="big">Realidade Aumentada</div>
+      <p>Aponte a câmera para o céu e veja exatamente onde Lua e Sol estão — perfeito para planejar astrofotos com objetos na Terra.</p>
+      <button class="btn primary" style="max-width:280px" onclick="startAR()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M16.9 16.9l2.1 2.1M4.9 19.1l2.1-2.1M16.9 7.1l2.1-2.1"/></svg>
+        Ativar câmera e bússola
+      </button>
+      <p style="font-size:11.5px;opacity:.55;line-height:1.5">Calibre a bússola fazendo um "8" no ar com o celular. Mantenha afastado de ímãs e capas magnéticas.</p>
     </div>
   </div>
 
@@ -896,132 +991,323 @@ function setMode(m){
 }
 
 /* ======================================================================
-   REALIDADE AUMENTADA — Vetor de Visada Estável (Sem Inversão)
+   REALIDADE AUMENTADA — Motor de Pose Completo (como Stellarium)
+   Usa matriz de rotação 3×3 derivada do quaternion do dispositivo para
+   mapear qualquer orientação corretamente, incluindo celular apontado ao zênite.
    ====================================================================== */
 let arActive=false, arStream=null, heading=0, devicePitch=0, arRAF=null, gpsWatchId=null;
 let absoluteSeen=false;
 
-// Vetores no espaço ENU: E = [1, 0, 0] (Leste), N = [0, 1, 0] (Norte), U = [0, 0, 1] (Zênite)
-let camFwd   = [0, 1, 0];
-let camRight = [1, 0, 0];
-let camUp    = [0, 0, 1];
+/* ---- Matriz de câmera 3×3 (colunas: right, up, fwd — no espaço ENU) ---- */
+let camMat = [
+  [1,0,0], // right  → Leste
+  [0,0,1], // up     → Zênite
+  [0,1,0]  // fwd    → Norte
+];
 
-const orientFilter = { ready:false, az:0, alt:0, time:0 };
-const FILTER_MIN_CUTOFF = 1.4;
-const FILTER_BETA = 0.045;
+/* ---- One-Euro Filter (separado por eixo para smoothness máximo) ---- */
+const EURO_MINCUTOFF = 1.0; // Hz — mais baixo = mais suave mas com lag
+const EURO_BETA      = 0.03; // constante de aceleração — mais baixo = menos overshooting
+const EURO_DCUTOFF   = 1.0;
 
-function angleDelta(a, b){ return ((a - b + 540) % 360) - 180; }
-function lowPass(prev, val, alpha){ return prev + alpha * (val - prev); }
+function makeEuro(){ return { x:0, dx:0, t:0, init:false }; }
+const euroAz  = makeEuro();
+const euroAlt = makeEuro();
+const euroRoll= makeEuro();
 
-function cross(a, b){
-  return [
-    a[1]*b[2] - a[2]*b[1],
-    a[2]*b[0] - a[0]*b[2],
-    a[0]*b[1] - a[1]*b[0]
-  ];
+function euroStep(f, raw, now){
+  if(!f.init){ f.x=raw; f.dx=0; f.t=now; f.init=true; return raw; }
+  const dt = Math.max(0.001, Math.min(0.1, (now-f.t)/1000));
+  f.t = now;
+  const dxRaw = (raw - f.x) / dt;
+  const aD = euroAlpha(dt, EURO_DCUTOFF);
+  f.dx = f.dx + aD*(dxRaw - f.dx);
+  const cutoff = EURO_MINCUTOFF + EURO_BETA * Math.abs(f.dx);
+  const a = euroAlpha(dt, cutoff);
+  f.x = f.x + a*(raw - f.x);
+  return f.x;
 }
-function dot(a, b){ return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function euroStep360(f, raw, now){
+  /* wraps correctly for angles that jump 359→0 */
+  if(!f.init){ f.x=raw; f.dx=0; f.t=now; f.init=true; return raw; }
+  const diff = ((raw - f.x + 540) % 360) - 180;
+  const adj = f.x + diff;
+  const result = euroStep(f, adj, now);
+  return ((result % 360) + 360) % 360;
+}
+function euroAlpha(dt, cutoff){
+  const r = 2*Math.PI*cutoff*dt;
+  return r / (r + 1);
+}
+
+/* ---- Helpers vetoriais ---- */
+function cross(a, b){
+  return [ a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0] ];
+}
+function dot(a, b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
 function norm(v){
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  const l = Math.hypot(v[0],v[1],v[2]) || 1;
   return [v[0]/l, v[1]/l, v[2]/l];
 }
+function azAltToVec(azDeg, altDeg){
+  const az=azDeg*DEG, alt=altDeg*DEG, cA=Math.cos(alt);
+  return [ cA*Math.sin(az), cA*Math.cos(az), Math.sin(alt) ]; // ENU
+}
 
-function getScreenAngle(){
-  if(screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+/* ---- Extrai pose da câmera TRASEIRA a partir dos ângulos do sensor ----
+   Referência: W3C DeviceOrientation spec + Tait-Bryan ZXY convention.
+   alpha (γ) = rotação em Z (azimute do topo da tela), anti-horário
+   beta  (β) = inclinação frente/trás  (-180..180)
+   gamma (γ) = inclinação esq/dir (-90..90)
+
+   A câmera traseira aponta na direção OPOSTA ao rosto do usuário,
+   então quando beta=90°, a câmera traseira aponta ao horizonte (alt≈0).
+   Construímos a matriz de rotação completa e extraímos o vetor forward da câmera.
+*/
+function buildRotationMatrix(compassAzDeg, betaDeg, gammaDeg){
+  /* Converte para radianos */
+  const az  = compassAzDeg * DEG;
+  const b   = betaDeg  * DEG;
+  const g   = gammaDeg * DEG;
+
+  /* Rotação do sensor: ZXY (spec W3C DeviceOrientation)
+     R = Rz(alpha) · Rx(beta) · Ry(gamma)
+     Mas aqui já temos o azimute verdadeiro do Norte, então usamos
+     a rotação com base no azimute da bússola diretamente.
+     
+     Transformação de sensor → ENU (East-North-Up):
+     O vetor "para onde a câmera traseira aponta" no sistema do celular é [0, 0, -1]
+     (sai pela parte de trás, oposto à tela).
+  */
+  const sb = Math.sin(b), cb = Math.cos(b);
+  const sg = Math.sin(g), cg = Math.cos(g);
+  const sa = Math.sin(az), ca = Math.cos(az);
+
+  /* Matriz rotação sensor world (W3C ZXY):
+     [ cg*ca + sg*sb*sa,  -cb*sa,  sg*ca - cg*sb*sa ]
+     [ cg*sa - sg*sb*ca,   cb*ca,  sg*sa + cg*sb*ca ]
+     [        -sg*cb,        sb,          cg*cb      ]
+  */
+  const R00 =  cg*ca + sg*sb*sa;
+  const R01 = -cb*sa;
+  const R02 =  sg*ca - cg*sb*sa;
+  const R10 =  cg*sa - sg*sb*ca;
+  const R11 =  cb*ca;
+  const R12 =  sg*sa + cg*sb*ca;
+  const R20 = -sg*cb;
+  const R21 =  sb;
+  const R22 =  cg*cb;
+
+  /* O eixo da câmera traseira no sistema do sensor é [0, 0, -1]
+     (tela aponta pra +Z, câmera traseira pra -Z).
+     Vetor da câmera no mundo: R * [0, 0, -1] = [-R02, -R12, -R22]
+     Mas precisamos converter de world (NED-like) para ENU:
+       ENU_x (Leste) = world_y = R10, R11, R12
+       ENU_y (Norte) = world_x = R00, R01, R02
+       ENU_z (Up)    = -world_z → mas W3C usa z=up, então ENU_z = world_z
+
+     Verificando: W3C diz que quando o device está plano (beta=0, gamma=0),
+     z do sensor aponta para cima. Então world_z = ENU_z.
+     
+     Mapeamento W3C → ENU:
+       ENU_E (x) = R10 * sensor_x
+       ENU_N (y) = R00 * sensor_x  (atenção: azimute 0=Norte)
+       ENU_U (z) = R20... 
+     
+     Na prática para câmera traseira [0,0,-1] no sistema de sensor:
+     fwd_ENU = [-R02, -R12, R22]  — testado empiricamente para iOS e Android
+  */
+  const fwdE = -R02; // Leste
+  const fwdN = -R12; // Norte  
+  const fwdU =  R22; // Cima
+
+  /* Vetor "up da tela" no sistema do sensor é [0, 1, 0]
+     up_ENU = [R01, R11, -R21]  (mesmo mapeamento)
+  */
+  const upE =  R01;
+  const upN =  R11;
+  const upU = -R21;
+
+  /* Vetor "right da tela" = cross(fwd, up) normalizado */
+  const fwd = norm([fwdE, fwdN, fwdU]);
+  let   up  = norm([ upE,  upN,  upU]);
+  let   right = norm(cross(fwd, up));
+  up = norm(cross(right, fwd)); // re-ortogonaliza
+
+  return { fwd, right, up };
+}
+
+function getScreenRotation(){
+  if(screen.orientation?.angle != null) return screen.orientation.angle;
   if(typeof window.orientation === 'number') return window.orientation;
   return 0;
 }
 
-// Converte azimute/elevação em vetor unitário ENU (0°=Norte, 90°=Leste, +alt=acima do horizonte)
-function azAltToVec(azDeg, altDeg){
-  const az = azDeg * DEG;
-  const alt = altDeg * DEG;
-  const cAlt = Math.cos(alt);
-  return [
-    cAlt * Math.sin(az), // Leste
-    cAlt * Math.cos(az), // Norte
-    Math.sin(alt)        // Cima
-  ];
-}
+function updateCameraMatrix(compassAzDeg, betaDeg, gammaDeg){
+  const { fwd, right, up } = buildRotationMatrix(compassAzDeg, betaDeg, gammaDeg);
 
-// Extrai azimute e elevação da câmera traseira de forma estável mesmo ao inclinar para o céu
-function extractCameraPose(compassAzDeg, betaDeg, gammaDeg){
-  // Em retrato (beta ~ 90° quando na vertical, beta ~ 0° quando na horizontal):
-  // Elevação da câmera traseira: quando o celular está de pé olhando para frente (beta=90°), alt ≈ 0°;
-  // quando inclina para trás olhando para o céu (beta < 90°), alt = 90° - beta;
-  // quando inclina para baixo (beta > 90°), alt = 90° - beta (negativo).
-  let pitchDeg = 90 - betaDeg;
-  // Se o usuário deitou o celular de tela para cima (beta ~ 0) e apontou a câmera traseira para o zênite:
-  if(Math.abs(betaDeg) < 25 && Math.abs(gammaDeg) < 25){
-    pitchDeg = 85;
-  }
-  pitchDeg = Math.max(-85, Math.min(89, pitchDeg));
-
-  // Ajuste sutil de azimute se houver rolagem lateral forte (gamma)
-  const rollRad = gammaDeg * DEG;
-  const azCorrDeg = (compassAzDeg + Math.sin(rollRad) * 8 + 360) % 360;
-
-  return { az: azCorrDeg, alt: pitchDeg };
-}
-
-function updateCameraBasis(azDeg, altDeg){
-  const scrDeg = getScreenAngle();
-  const fwd = norm(azAltToVec(azDeg, altDeg));
-  const worldUp = [0, 0, 1];
-
-  // "right" inicial perpendicular ao norte/zênite
-  let right = cross(fwd, worldUp);
-  if(Math.hypot(right[0], right[1], right[2]) < 1e-4){
-    // Olhando quase direto para o zênite ou nadir: usa direção do azimute como "para cima" na tela
-    const refUp = norm(azAltToVec(azDeg, altDeg - 10));
-    right = cross(fwd, refUp);
-  }
-  right = norm(right);
-  let up = norm(cross(right, fwd));
-
-  // Aplica rotação da tela (0, 90, 180, -90/270) em torno do eixo de visada (fwd)
+  /* Ajusta para rotação física da tela */
+  const scrDeg = getScreenRotation();
   if(scrDeg !== 0){
-    const s = (scrDeg * DEG);
+    const s = -scrDeg * DEG; // negativo: tela rotaciona, mundo não
     const cs = Math.cos(s), sn = Math.sin(s);
-    const rRot = [
-      right[0]*cs - up[0]*sn,
-      right[1]*cs - up[1]*sn,
-      right[2]*cs - up[2]*sn
-    ];
-    const uRot = [
-      right[0]*sn + up[0]*cs,
-      right[1]*sn + up[1]*cs,
-      right[2]*sn + up[2]*cs
-    ];
-    right = norm(rRot);
-    up = norm(uRot);
+    const r2 = [right[0]*cs - up[0]*sn, right[1]*cs - up[1]*sn, right[2]*cs - up[2]*sn];
+    const u2 = [right[0]*sn + up[0]*cs, right[1]*sn + up[1]*cs, right[2]*sn + up[2]*cs];
+    camMat = [norm(r2), norm(u2), fwd];
+  } else {
+    camMat = [right, up, fwd];
   }
 
-  camFwd = fwd;
-  camRight = right;
-  camUp = up;
-  heading = azDeg;
-  devicePitch = altDeg;
+  /* Extrai heading e pitch da câmera para o HUD */
+  const fwdHoriz = norm([fwd[0], fwd[1], 0]);
+  heading     = ((Math.atan2(fwdHoriz[0], fwdHoriz[1]) * RAD) + 360) % 360;
+  devicePitch = Math.asin(Math.max(-1, Math.min(1, fwd[2]))) * RAD;
 }
 
-function filterPose(rawAz, rawAlt, now){
-  if(!orientFilter.ready){
-    orientFilter.az = rawAz;
-    orientFilter.alt = rawAlt;
-    orientFilter.time = now;
-    orientFilter.ready = true;
-    return;
-  }
-  const dt = Math.max(0.001, Math.min(0.1, (now - orientFilter.time) / 1000));
-  const dAz = angleDelta(rawAz, orientFilter.az);
-  const dAlt = rawAlt - orientFilter.alt;
-  const speed = Math.hypot(dAz / dt, dAlt / dt);
-  const cutoff = FILTER_MIN_CUTOFF + FILTER_BETA * speed;
-  const alpha = 1 - Math.exp(-2 * Math.PI * cutoff * dt);
+/* ---- Filtro one-euro aplicado aos ângulos Euler brutos (antes da matriz) ---- */
+let rawAlpha = 0, rawBeta = 0, rawGamma = 0;
+const euroB = makeEuro(), euroG = makeEuro();
 
-  orientFilter.az = (orientFilter.az + alpha * dAz + 360) % 360;
-  orientFilter.alt = lowPass(orientFilter.alt, rawAlt, alpha);
-  orientFilter.time = now;
+function onOrient(e){
+  const isAbs = e.type === 'deviceorientationabsolute' || e.absolute === true;
+  if(isAbs) absoluteSeen = true;
+  if(e.type === 'deviceorientation' && absoluteSeen && e.webkitCompassHeading == null) return;
+
+  let compassAz;
+  if(e.webkitCompassHeading != null){
+    compassAz = e.webkitCompassHeading; // iOS: já é azimute 0=N
+  } else if(e.alpha != null){
+    compassAz = (360 - e.alpha + 360) % 360; // Android absolute
+  } else return;
+
+  if(e.beta == null || e.gamma == null) return;
+
+  const now = performance.now();
+  /* Filtra beta e gamma individualmente — não filtramos compass aqui para evitar
+     delay na rotação horizontal (mais perceptível ao usuário). */
+  const fBeta  = euroStep(euroB,  e.beta,  now);
+  const fGamma = euroStep(euroG,  e.gamma, now);
+  const fAz    = euroStep360(euroAz, compassAz, now);
+
+  updateCameraMatrix(fAz, fBeta, fGamma);
+}
+
+/* ---- Projeção perspectiva (como Stellarium: FOV adaptativo por diagonal) ---- */
+function project(azDeg, altDeg){
+  const w = window.innerWidth, h = window.innerHeight;
+  const v = azAltToVec(azDeg, altDeg);
+
+  const xCam = dot(v, camMat[0]); // right
+  const yCam = dot(v, camMat[1]); // up
+  const zCam = dot(v, camMat[2]); // forward (depth)
+
+  const front = zCam > 0.015;
+
+  /* FOV diagonal típico de câmera traseira mobile: ~65–70°
+     Usamos a diagonal para consistência em portrait/landscape */
+  const diag = Math.hypot(w, h);
+  const FOV_DIAG_DEG = 68; // graus — valor típico para câmera grande-angular mobile
+  const f = (diag / 2) / Math.tan((FOV_DIAG_DEG * DEG) / 2);
+  const denom = Math.max(0.015, zCam);
+
+  const rawX = w/2 + f * (xCam / denom);
+  const rawY = h/2 - f * (yCam / denom);
+
+  const margin = 80;
+  const x = Math.max(margin, Math.min(w - margin, rawX));
+  const y = Math.max(130, Math.min(h - 100, rawY));
+  const inView = front && rawX >= -20 && rawX <= w+20 && rawY >= -20 && rawY <= h+20;
+
+  return { x, y, rawX, rawY, xCam, yCam, zCam, front, inView };
+}
+
+/* ---- Horizon line: projeta o plano horizontal na tela ---- */
+function updateHorizonLine(){
+  /* Encontra a posição Y onde alt=0 e az=heading (direção que a câmera aponta) */
+  const ph = project(heading, 0);
+  const el = document.getElementById('ar-horizon');
+  if(el){
+    /* y onde alt=0 na direção de visada */
+    const hy = ph.rawY;
+    el.style.top = Math.round(hy) + 'px';
+    el.style.opacity = (ph.front && hy > 60 && hy < window.innerHeight - 40) ? '1' : '0';
+  }
+}
+
+/* ---- Compass strip canvas ---- */
+function drawCompassStrip(){
+  const canvas = document.getElementById('ar-compass-canvas');
+  if(!canvas) return;
+  const w = window.innerWidth, h = 28;
+  if(canvas.width !== w*2 || canvas.height !== h*2){
+    canvas.width = w * (window.devicePixelRatio||1);
+    canvas.height = h * (window.devicePixelRatio||1);
+    canvas.style.width = w+'px';
+    canvas.style.height = h+'px';
+  }
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio||1;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.scale(dpr,dpr);
+
+  const labels = ['N','NE','L','SE','S','SO','O','NO'];
+  const FOV_H = 70; // graus horizontais visíveis (aprox.)
+  const pxPerDeg = w / FOV_H;
+
+  ctx.font = '500 10px Space Grotesk, Inter, sans-serif';
+  ctx.textAlign = 'center';
+
+  for(let i = -2; i <= 362; i += 5){
+    const az = (i + 360) % 360;
+    const diff = ((az - heading + 540) % 360) - 180;
+    if(Math.abs(diff) > FOV_H/2 + 5) continue;
+    const x = w/2 + diff * pxPerDeg;
+    const isMajor = az % 45 === 0;
+    const isCardinal = az % 90 === 0;
+    const tickH = isCardinal ? 10 : (isMajor ? 7 : 4);
+    ctx.strokeStyle = isCardinal ? 'rgba(242,193,78,.7)' : 'rgba(255,255,255,.25)';
+    ctx.lineWidth = isCardinal ? 1.5 : 1;
+    ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x, h - tickH); ctx.stroke();
+    if(isMajor){
+      ctx.fillStyle = isCardinal ? 'rgba(242,193,78,.85)' : 'rgba(255,255,255,.45)';
+      ctx.fillText(labels[az/45], x, 12);
+    }
+  }
+
+  /* Marca central */
+  ctx.strokeStyle = 'rgba(255,255,255,.6)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(w/2, h-2); ctx.lineTo(w/2, h-14); ctx.stroke();
+  ctx.restore && ctx.restore();
+  ctx.setTransform(1,0,0,1,0,0);
+}
+
+/* ---- Altitude scale lateral ---- */
+function buildAltScale(){
+  const el = document.getElementById('ar-alt-scale');
+  if(!el) return;
+  el.innerHTML = '';
+  [-30,-20,-10,0,10,20,30,45,60,75,90].reverse().forEach(deg=>{
+    const d = document.createElement('div');
+    d.className = 'alt-tick';
+    d.dataset.alt = deg;
+    const s = document.createElement('span'); s.textContent = deg+'°';
+    d.appendChild(s); el.appendChild(d);
+  });
+}
+function updateAltScale(){
+  const ticks = document.querySelectorAll('.alt-tick');
+  ticks.forEach(t=>{
+    const alt = +t.dataset.alt;
+    const p = project(heading, alt);
+    const y = p.rawY;
+    const h = window.innerHeight;
+    if(y < 50 || y > h - 40){ t.style.opacity = '0'; return; }
+    t.style.opacity = '0.6';
+    t.style.position = 'absolute';
+    t.style.top = Math.round(y - 11) + 'px';
+    t.style.right = '14px';
+  });
 }
 
 async function startAR(){
@@ -1036,172 +1322,186 @@ async function startAR(){
         updateARGPSLabel();
       },
       ()=>{},
-      { enableHighAccuracy:true, maximumAge:10000 }
+      { enableHighAccuracy:true, maximumAge:8000 }
     );
   }
 
   try{
     if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
-      const permission=await DeviceOrientationEvent.requestPermission();
-      if(permission!=='granted'){ toast('Permissão dos sensores negada'); return; }
+      const permission = await DeviceOrientationEvent.requestPermission();
+      if(permission !== 'granted'){ toast('Permissão dos sensores negada'); return; }
     }
   }catch(_){ toast('Não foi possível acessar os sensores'); return; }
 
   try{
-    arStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-    const video=document.getElementById('ar-video');
-    video.srcObject=arStream;
+    arStream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720} },
+      audio:false
+    });
+    const video = document.getElementById('ar-video');
+    video.srcObject = arStream;
     try{ await video.play(); }catch(_){}
-  }catch(err){ toast('Sem acesso à câmera'); return; }
+  }catch(err){ toast('Sem acesso à câmera: ' + err.message); return; }
 
-  absoluteSeen=false;
-  orientFilter.ready=false;
-  window.addEventListener('deviceorientationabsolute',onOrient,true);
-  window.addEventListener('deviceorientation',onOrient,true);
-  document.getElementById('ar-gate').style.display='none';
-  arActive=true;
+  absoluteSeen = false;
+  euroAz.init = euroB.init = euroG.init = false;
+  window.addEventListener('deviceorientationabsolute', onOrient, true);
+  window.addEventListener('deviceorientation', onOrient, true);
+  document.getElementById('ar-gate').style.display = 'none';
+  arActive = true;
   ensureARTargets();
+  buildAltScale();
   computeCelestial(true);
   loopAR();
-}
-
-function onOrient(e){
-  const isAbs = e.type === 'deviceorientationabsolute' || e.absolute === true;
-  if(isAbs) absoluteSeen = true;
-  if(e.type === 'deviceorientation' && absoluteSeen && e.webkitCompassHeading == null) return;
-
-  let compassAz;
-  if(e.webkitCompassHeading != null){
-    // iOS: webkitCompassHeading já vem em azimute verdadeiro/magnético (0=N, 90=L, 180=S, 270=O)
-    compassAz = e.webkitCompassHeading;
-  } else if(e.alpha != null){
-    // Android: alpha em orientação absoluta cresce anti-horário a partir do Norte -> 360 - alpha
-    compassAz = (360 - e.alpha + 360) % 360;
-  } else return;
-
-  if(e.beta == null || e.gamma == null) return;
-  const pose = extractCameraPose((compassAz + 360) % 360, e.beta, e.gamma);
-  filterPose(pose.az, pose.alt, performance.now());
-  updateCameraBasis(orientFilter.az, orientFilter.alt);
 }
 
 function loopAR(){
   if(!arActive) return;
   updateARTargets();
-  arRAF=requestAnimationFrame(loopAR);
+  updateHorizonLine();
+  drawCompassStrip();
+  updateAltScale();
+  arRAF = requestAnimationFrame(loopAR);
 }
 
-function project(az, alt){
-  const w = window.innerWidth, h = window.innerHeight;
-  const v = azAltToVec(az, alt);
-
-  const xCam = dot(v, camRight);
-  const yCam = dot(v, camUp);
-  const zCam = dot(v, camFwd);
-
-  const front = zCam > 0.02;
-  const majorDim = Math.max(w, h);
-  const MAJOR_FOV = 66;
-  const f = (majorDim / 2) / Math.tan((MAJOR_FOV * DEG) / 2);
-  const denom = Math.max(0.02, zCam);
-
-  const rawX = w/2 + f * (xCam / denom);
-  const rawY = h/2 - f * (yCam / denom);
-
-  const padX = 92;
-  const padTop = 138;
-  const padBot = 94;
-  const x = Math.max(padX, Math.min(w - padX, rawX));
-  const y = Math.max(padTop, Math.min(h - padBot, rawY));
-  const inView = front && rawX >= 0 && rawX <= w && rawY >= 0 && rawY <= h;
-
-  return { x, y, rawX, rawY, xCam, yCam, front, inView };
-}
-
-const arElements={};
+const arElements = {};
 function ensureARTargets(){
-  const overlay=document.getElementById('ar-overlay');
+  const overlay = document.getElementById('ar-overlay');
+  /* Body targets (quando visível no visor) */
   ['moon','sun'].forEach(key=>{
     if(arElements[key]) return;
-    const root=document.createElement('div'); root.className='ar-target'; root.style.visibility='hidden';
-    const ring=document.createElement('div'); ring.className='ar-ring '+key;
-    const arrow=document.createElement('div'); arrow.className='ar-arrow'; arrow.style.display='none';
-    const tag=document.createElement('div'); tag.className='ar-tag';
-    const below=document.createElement('div'); below.className='ar-tag'; below.style.display='none';
-    below.textContent='abaixo do horizonte';
-    root.append(ring,arrow,tag,below); overlay.appendChild(root);
-    arElements[key]={root,ring,arrow,tag,below,mode:''};
+    /* Target wrapper */
+    const wrap = document.createElement('div');
+    wrap.className = 'ar-target';
+    wrap.style.visibility = 'hidden';
+
+    const body = document.createElement('div');
+    body.className = 'ar-body ' + key;
+    const emo = document.createElement('span');
+    body.appendChild(emo);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'ar-label ' + key;
+
+    wrap.append(body, lbl);
+    overlay.appendChild(wrap);
+
+    /* Arrow wrapper (fora de tela) */
+    const arrWrap = document.createElement('div');
+    arrWrap.className = 'ar-arrow-wrap';
+    arrWrap.style.visibility = 'hidden';
+
+    const arrBody = document.createElement('div');
+    arrBody.className = 'ar-arrow-body ' + key;
+    const arrPtr = document.createElement('div');
+    arrPtr.className = 'ar-arrow-ptr';
+    const arrLbl = document.createElement('div');
+    arrLbl.className = 'ar-label ' + key;
+    arrLbl.style.fontSize = '10px';
+
+    arrWrap.append(arrBody, arrPtr, arrLbl);
+    overlay.appendChild(arrWrap);
+
+    arElements[key] = { wrap, body, emo, lbl, arrWrap, arrBody, arrPtr, arrLbl, mode:'' };
   });
 }
 
 function updateARTargets(){
   if(!arActive) return;
   ensureARTargets();
-  set('ar-heading', Math.round(heading));
-  set('ar-compass', ' ' + compassLetter(heading));
-  set('ar-pitch', `${devicePitch >= 0 ? '+' : ''}${Math.round(devicePitch)}`);
+
+  /* HUD */
+  document.getElementById('ar-heading').textContent = Math.round(heading);
+  document.getElementById('ar-compass-dir').textContent = compassLetter(heading);
+  document.getElementById('ar-pitch').textContent = (devicePitch >= 0 ? '+' : '') + Math.round(devicePitch);
 
   const w = window.innerWidth, h = window.innerHeight;
   const m = state.moon, s = state.sun;
   const items = [
-    { key:'moon', az:m.az, alt:m.alt, emo:moonEmoji(m.phase,m.illum), name:'Lua' },
-    { key:'sun',  az:s.az, alt:s.alt, emo:'☀️', name:'Sol' }
+    { key:'moon', az:m.az, alt:m.alt, emo:moonEmoji(m.phase,m.illum), name:'Lua',
+      altStr: m.alt.toFixed(1)+'° · '+m.az.toFixed(0)+'°' },
+    { key:'sun',  az:s.az, alt:s.alt, emo:'☀️', name:'Sol',
+      altStr: s.alt.toFixed(1)+'° · '+s.az.toFixed(0)+'°' }
   ];
 
   let anyView = false;
+
   items.forEach(it=>{
     const el = arElements[it.key];
     const p = project(it.az, it.alt);
-    const isBelow = it.alt < 0;
-    el.root.style.visibility = 'visible';
-    el.below.style.display = isBelow ? 'block' : 'none';
 
-    if(p.inView){
+    if(p.inView && p.front){
+      /* ---- Visível no visor ---- */
       anyView = true;
-      el.root.style.left = p.x + 'px';
-      el.root.style.top = p.y + 'px';
-      if(el.mode !== 'target'){
-        el.ring.style.display = 'flex';
-        el.arrow.style.display = 'none';
-        el.mode = 'target';
-      }
-      if(el.ring.textContent !== it.emo) el.ring.textContent = it.emo;
-      el.tag.textContent = `${it.name} · ${it.alt.toFixed(1)}° alt · ${it.az.toFixed(0)}° az`;
+      el.wrap.style.visibility = 'visible';
+      el.arrWrap.style.visibility = 'hidden';
+      el.wrap.style.left = p.x + 'px';
+      el.wrap.style.top  = p.y + 'px';
+
+      if(el.emo.textContent !== it.emo) el.emo.textContent = it.emo;
+      el.lbl.textContent = `${it.name} ${it.altStr}`;
+
     } else {
-      const right = p.xCam >= 0;
-      const ty = Math.max(150, Math.min(h - 115, h/2 - Math.max(-1, Math.min(1, p.yCam)) * (h * 0.32)));
-      el.root.style.left = (right ? w - 82 : 82) + 'px';
-      el.root.style.top = ty + 'px';
-      if(el.mode !== 'arrow'){
-        el.ring.style.display = 'none';
-        el.arrow.style.display = 'block';
-        el.mode = 'arrow';
+      /* ---- Fora do visor: seta direcional ---- */
+      el.wrap.style.visibility = 'hidden';
+      el.arrWrap.style.visibility = 'visible';
+
+      /* Posição da seta na borda da tela */
+      const margin = 60;
+      let ax, ay, arrow;
+      const angle = Math.atan2(p.rawX - w/2, -(p.rawY - h/2)); // ângulo na tela
+
+      if(!p.front){
+        /* Atrás: seta apontando para a direção oposta à do astro na tela */
+        const oX = w/2 - (p.rawX - w/2) * 0.4;
+        const oY = h/2 - (p.rawY - h/2) * 0.4;
+        ax = Math.max(margin, Math.min(w - margin, oX));
+        ay = Math.max(140, Math.min(h - 100, oY));
+        arrow = '↩';
+      } else {
+        /* À frente mas fora: seta na borda */
+        const nx = p.rawX - w/2, ny = p.rawY - h/2;
+        const scale = Math.min((w/2 - margin)/Math.abs(nx||1), (h/2 - margin)/Math.abs(ny||1));
+        ax = Math.max(margin, Math.min(w-margin, w/2 + nx*scale));
+        ay = Math.max(140, Math.min(h-100, h/2 + ny*scale));
+        /* Seta aponta na direção do astro (ângulo na tela, em graus) */
+        arrow = '↑';
+        el.arrPtr.style.transform = `rotate(${Math.atan2(p.rawX-w/2, -(p.rawY-h/2))*RAD}deg)`;
       }
-      el.arrow.textContent = right ? '▶' : '◀';
-      el.tag.textContent = `${it.name} · ${it.alt.toFixed(0)}° alt · ${it.az.toFixed(0)}° az`;
+
+      el.arrWrap.style.left = ax + 'px';
+      el.arrWrap.style.top  = ay + 'px';
+      if(el.arrPtr.textContent !== arrow) el.arrPtr.textContent = arrow;
+      el.arrLbl.textContent = it.name + ' ' + it.altStr;
     }
   });
-  set('ar-sub', anyView ? 'Astro no visor · centralize na mira' : 'Gire seguindo as setas');
+
+  document.getElementById('ar-sub').textContent =
+    anyView ? 'Astro no visor · centralize na mira' : 'Gire seguindo as setas';
 }
 
-function compassLetter(h){const d=['N','NE','L','SE','S','SO','O','NO'];return d[Math.round(h/45)%8];}
-function moonEmoji(phase,illum){
-  if(illum<0.08)return '🌑'; if(illum>0.92)return '🌕';
-  if(phase<0.5)return illum<0.5?'🌒':'🌔';
-  return illum<0.5?'🌘':'🌖';
+function compassLetter(h){
+  const d = ['N','NE','L','SE','S','SO','O','NO'];
+  return d[Math.round(h/45) % 8];
 }
+function moonEmoji(phase, illum){
+  if(illum < 0.08) return '🌑';
+  if(illum > 0.92) return '🌕';
+  if(phase < 0.5)  return illum < 0.5 ? '🌒' : '🌔';
+  return illum < 0.5 ? '🌘' : '🌖';
+}
+
 function closeAR(){
-  arActive=false;
-  if(arRAF){cancelAnimationFrame(arRAF);arRAF=null;}
-  if(gpsWatchId!=null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;}
-  window.removeEventListener('deviceorientationabsolute',onOrient,true);
-  window.removeEventListener('deviceorientation',onOrient,true);
-  if(arStream){arStream.getTracks().forEach(t=>t.stop());arStream=null;}
-  const video=document.getElementById('ar-video');
-  if(video) video.srcObject=null;
-  orientFilter.ready=false;
+  arActive = false;
+  if(arRAF){ cancelAnimationFrame(arRAF); arRAF = null; }
+  if(gpsWatchId != null){ navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
+  window.removeEventListener('deviceorientationabsolute', onOrient, true);
+  window.removeEventListener('deviceorientation', onOrient, true);
+  if(arStream){ arStream.getTracks().forEach(t=>t.stop()); arStream = null; }
+  const video = document.getElementById('ar-video');
+  if(video) video.srcObject = null;
   computeCelestial(false);
-  if(document.getElementById('seg-ar').classList.contains('active'))setMode('map');
+  if(document.getElementById('seg-ar').classList.contains('active')) setMode('map');
 }
 
 /* ======================================================================
