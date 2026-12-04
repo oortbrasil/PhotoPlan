@@ -813,138 +813,186 @@ function setMode(m){
 }
 
 /* ======================================================================
-   REALIDADE AUMENTADA
+   REALIDADE AUMENTADA — orientação suavizada e overlay persistente
    ====================================================================== */
 let arActive=false, arStream=null, heading=0, devicePitch=0, arRAF=null;
 let absoluteSeen=false;
 let camDir={az:0,alt:0};
-// Matriz de rotação dispositivo→mundo (mundo: X=Leste, Y=Norte, Z=Cima)
+// Matriz dispositivo→mundo (X=Leste, Y=Norte, Z=Cima)
 let R=[1,0,0, 0,1,0, 0,0,1];
 const DEG=Math.PI/180;
 
+// Filtro One-Euro simplificado: suaviza tremores em baixa velocidade e
+// continua responsivo quando o usuário gira o aparelho rapidamente.
+const orientFilter={ready:false, alpha:0, beta:0, gamma:0, time:0};
+const FILTER_MIN_CUTOFF=1.15; // Hz — estabilidade em repouso
+const FILTER_BETA=0.035;      // aumenta a resposta durante movimentos rápidos
+function angleDelta(a,b){ return ((a-b+540)%360)-180; }
+function lowPass(previous,value,alpha){ return previous + alpha*(value-previous); }
+function filterOrientation(alphaDeg,betaDeg,gammaDeg,now){
+  if(!orientFilter.ready){
+    orientFilter.alpha=alphaDeg; orientFilter.beta=betaDeg; orientFilter.gamma=gammaDeg;
+    orientFilter.time=now; orientFilter.ready=true; return;
+  }
+  const dt=Math.max(0.001,Math.min(0.1,(now-orientFilter.time)/1000));
+  const da=angleDelta(alphaDeg,orientFilter.alpha);
+  const db=betaDeg-orientFilter.beta;
+  const dg=gammaDeg-orientFilter.gamma;
+  const speed=Math.sqrt((da/dt)**2+(db/dt)**2+(dg/dt)**2);
+  const cutoff=FILTER_MIN_CUTOFF+FILTER_BETA*speed;
+  const a=1-Math.exp(-2*Math.PI*cutoff*dt);
+  orientFilter.alpha=(orientFilter.alpha+a*da+360)%360;
+  orientFilter.beta=lowPass(orientFilter.beta,betaDeg,a);
+  orientFilter.gamma=lowPass(orientFilter.gamma,gammaDeg,a);
+  orientFilter.time=now;
+}
+function applyOrientationMatrix(alphaDeg,betaDeg,gammaDeg){
+  const a=alphaDeg*DEG, b=betaDeg*DEG, g=gammaDeg*DEG;
+  const cA=Math.cos(a), sA=Math.sin(a), cB=Math.cos(b), sB=Math.sin(b), cG=Math.cos(g), sG=Math.sin(g);
+  // Matriz ZXY (dispositivo → mundo), conforme DeviceOrientation.
+  R[0]=cA*cG-sA*sB*sG; R[1]=-cB*sA; R[2]=cA*sG+cG*sA*sB;
+  R[3]=cG*sA+cA*sB*sG; R[4]=cA*cB;  R[5]=sA*sG-cA*cG*sB;
+  R[6]=-cB*sG;          R[7]=sB;     R[8]=cB*cG;
+  // Direção da câmera = -Z do dispositivo.
+  const ex=-R[2], ny=-R[5], up=-R[8];
+  camDir.az=(Math.atan2(ex,ny)*180/Math.PI+360)%360;
+  camDir.alt=Math.asin(Math.max(-1,Math.min(1,up)))*180/Math.PI;
+  heading=camDir.az; devicePitch=camDir.alt;
+}
+
 async function startAR(){
-  // Permissão de orientação (iOS 13+)
+  // iOS exige solicitação de permissão em resposta ao toque do usuário.
   try{
     if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
-      const p = await DeviceOrientationEvent.requestPermission();
-      if(p!=='granted'){ toast('Bússola negada'); return; }
+      const permission=await DeviceOrientationEvent.requestPermission();
+      if(permission!=='granted'){ toast('Permissão dos sensores negada'); return; }
     }
-  }catch(_){}
-  // Câmera traseira
+  }catch(_){ toast('Não foi possível acessar os sensores'); return; }
+
   try{
-    arStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'} }, audio:false });
-    document.getElementById('ar-video').srcObject = arStream;
+    arStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    const video=document.getElementById('ar-video');
+    video.srcObject=arStream;
+    try{ await video.play(); }catch(_){}
   }catch(err){ toast('Sem acesso à câmera'); return; }
 
-  window.addEventListener('deviceorientationabsolute', onOrient, true);
-  window.addEventListener('deviceorientation', onOrient, true);
-  window.addEventListener('orientationchange', ()=>{}, true);
+  absoluteSeen=false;
+  orientFilter.ready=false;
+  window.addEventListener('deviceorientationabsolute',onOrient,true);
+  window.addEventListener('deviceorientation',onOrient,true);
   document.getElementById('ar-gate').style.display='none';
   arActive=true;
+  ensureARTargets();
   computeCelestial();
   loopAR();
 }
 function onOrient(e){
-  // Fonte de norte: iOS usa webkitCompassHeading; Android usa evento "absolute".
   let alphaDeg;
-  const isAbs = (e.type==='deviceorientationabsolute') || e.absolute===true;
-  if(isAbs) absoluteSeen = true;
-  // ignora leituras relativas depois que já temos absoluta (Android)
-  if(e.type==='deviceorientation' && absoluteSeen && e.webkitCompassHeading==null) return;
+  const isAbs=e.type==='deviceorientationabsolute'||e.absolute===true;
+  if(isAbs) absoluteSeen=true;
+  // Não substitui uma orientação absoluta Android por uma leitura relativa.
+  if(e.type==='deviceorientation'&&absoluteSeen&&e.webkitCompassHeading==null) return;
+  if(e.webkitCompassHeading!=null) alphaDeg=360-e.webkitCompassHeading; // iOS
+  else if(e.alpha!=null) alphaDeg=e.alpha; // Android
+  else return;
+  if(e.beta==null||e.gamma==null) return;
 
-  if(e.webkitCompassHeading!=null){          // iOS: heading verdadeiro
-    alphaDeg = 360 - e.webkitCompassHeading;  // → alpha referenciado ao norte p/ a matriz
-  } else if(e.alpha!=null){                   // Android absoluto (ou fallback)
-    alphaDeg = e.alpha;
-  } else return;
-
-  const a=(alphaDeg||0)*DEG, b=(e.beta||0)*DEG, g=(e.gamma||0)*DEG;
-  const cA=Math.cos(a), sA=Math.sin(a);
-  const cB=Math.cos(b), sB=Math.sin(b);
-  const cG=Math.cos(g), sG=Math.sin(g);
-
-  // Matriz ZXY (dispositivo → mundo), conforme spec DeviceOrientation
-  R[0]=cA*cG - sA*sB*sG;  R[1]=-cB*sA;  R[2]=cA*sG + cG*sA*sB;
-  R[3]=cG*sA + cA*sB*sG;  R[4]=cA*cB;   R[5]=sA*sG - cA*cG*sB;
-  R[6]=-cB*sG;            R[7]=sB;      R[8]=cB*cG;
-
-  // Direção da câmera = -Z do dispositivo, no mundo = -(coluna 3)
-  const ex=-R[2], ny=-R[5], up=-R[8];
-  camDir.az  = (Math.atan2(ex,ny)*180/Math.PI + 360)%360;
-  camDir.alt = Math.asin(Math.max(-1,Math.min(1,up)))*180/Math.PI;
-  heading = camDir.az;
-  devicePitch = camDir.alt;
+  filterOrientation((alphaDeg+360)%360,e.beta,e.gamma,performance.now());
+  applyOrientationMatrix(orientFilter.alpha,orientFilter.beta,orientFilter.gamma);
 }
-function loopAR(){ updateARTargets(); arRAF=requestAnimationFrame(loopAR); }
+function loopAR(){
+  if(!arActive) return;
+  updateARTargets();
+  arRAF=requestAnimationFrame(loopAR);
+}
 
-const HFOV = 63; // campo de visão horizontal aproximado do celular (graus)
+const HFOV=63; // aproximação inicial; depende da câmera e do aparelho
 function project(az,alt){
-  const w=window.innerWidth, h=window.innerHeight;
-  const azr=az*DEG, altr=alt*DEG;
-  // vetor unitário do astro no mundo (Leste, Norte, Cima)
-  const wx=Math.cos(altr)*Math.sin(azr);
-  const wy=Math.cos(altr)*Math.cos(azr);
-  const wz=Math.sin(altr);
-  // mundo→dispositivo = R^T · w  (R armazenado por linhas)
-  const dx = R[0]*wx + R[3]*wy + R[6]*wz;
-  const dy = R[1]*wx + R[4]*wy + R[7]*wz;
-  const dz = R[2]*wx + R[5]*wy + R[8]*wz;
-  const front = dz < -0.02;               // câmera olha para -Z
-  const f = (w/2)/Math.tan((HFOV*DEG)/2); // distância focal em px
-  const denom = -dz;
-  const x = w/2 + f*(dx/denom);
-  const y = h/2 - f*(dy/denom);
-  return { x, y, front, inView: front && x>=0 && x<=w && y>=0 && y<=h };
+  const w=window.innerWidth,h=window.innerHeight;
+  const azr=az*DEG,altr=alt*DEG;
+  const wx=Math.cos(altr)*Math.sin(azr), wy=Math.cos(altr)*Math.cos(azr), wz=Math.sin(altr);
+  const dx=R[0]*wx+R[3]*wy+R[6]*wz;
+  const dy=R[1]*wx+R[4]*wy+R[7]*wz;
+  const dz=R[2]*wx+R[5]*wy+R[8]*wz;
+  const front=dz<-0.02;
+  const f=(w/2)/Math.tan((HFOV*DEG)/2);
+  const denom=-dz;
+  const x=w/2+f*(dx/denom), y=h/2-f*(dy/denom);
+  return {x,y,front,inView:front&&x>=0&&x<=w&&y>=0&&y<=h};
+}
+
+// Cria cada alvo uma única vez. Durante a animação alteramos somente estilos
+// e textos necessários, evitando limpar/reconstruir o DOM a cada frame.
+const arElements={};
+function ensureARTargets(){
+  const overlay=document.getElementById('ar-overlay');
+  ['moon','sun'].forEach(key=>{
+    if(arElements[key]) return;
+    const root=document.createElement('div'); root.className='ar-target'; root.style.visibility='hidden';
+    const ring=document.createElement('div'); ring.className='ar-ring '+key;
+    const arrow=document.createElement('div'); arrow.className='ar-arrow'; arrow.style.display='none';
+    const tag=document.createElement('div'); tag.className='ar-tag';
+    const below=document.createElement('div'); below.className='ar-tag'; below.style.display='none';
+    below.textContent='abaixo do horizonte';
+    root.append(ring,arrow,tag,below); overlay.appendChild(root);
+    arElements[key]={root,ring,arrow,tag,below,mode:''};
+  });
 }
 function updateARTargets(){
   if(!arActive) return;
-  const ov=document.getElementById('ar-overlay');
-  ov.innerHTML='';
-  set('ar-heading', Math.round(heading));
-  set('ar-compass', ' '+compassLetter(heading));
-  const w=window.innerWidth, h=window.innerHeight;
-
-  const m=state.moon, s=state.sun;
+  ensureARTargets();
+  set('ar-heading',Math.round(heading));
+  set('ar-compass',' '+compassLetter(heading));
+  const w=window.innerWidth,h=window.innerHeight;
+  const m=state.moon,s=state.sun;
   const items=[
-    { az:m.az, alt:m.alt, cls:'moon', emo:moonEmoji(m.phase,m.illum), name:'Lua' },
-    { az:s.az, alt:s.alt, cls:'sun',  emo:'☀️', name:'Sol' }
+    {key:'moon',az:m.az,alt:m.alt,emo:moonEmoji(m.phase,m.illum),name:'Lua'},
+    {key:'sun',az:s.az,alt:s.alt,emo:'☀️',name:'Sol'}
   ];
   let anyView=false;
   items.forEach(it=>{
-    const p=project(it.az,it.alt);
-    const el=document.createElement('div'); el.className='ar-target';
-    const below=it.alt<0;
-    if(p.inView){ anyView=true;
-      el.style.left=p.x+'px'; el.style.top=p.y+'px';
-      el.innerHTML=`<div class="ar-ring ${it.cls}">${it.emo}</div>
-        <div class="ar-tag">${it.name} · ${it.alt.toFixed(0)}° alt · ${it.az.toFixed(0)}°</div>
-        ${below?'<div class="ar-tag" style="background:rgba(255,107,107,.72)">abaixo do horizonte</div>':''}`;
-    } else {
-      // seta na borda apontando para onde girar
+    const el=arElements[it.key],p=project(it.az,it.alt),below=it.alt<0;
+    el.root.style.visibility='visible';
+    el.below.style.display=below?'block':'none';
+    if(p.inView){
+      anyView=true;
+      el.root.style.left=p.x+'px'; el.root.style.top=p.y+'px';
+      if(el.mode!=='target'){
+        el.ring.style.display='flex'; el.arrow.style.display='none'; el.mode='target';
+      }
+      if(el.ring.textContent!==it.emo) el.ring.textContent=it.emo;
+      el.tag.textContent=`${it.name} · ${it.alt.toFixed(0)}° alt · ${it.az.toFixed(0)}°`;
+    }else{
       let daz=it.az-heading; while(daz>180)daz-=360; while(daz<-180)daz+=360;
       const dalt=it.alt-devicePitch;
-      const right = p.front ? p.x>w/2 : daz>0;
-      const ty=Math.max(120, Math.min(h-120, h/2 - (dalt/45)*(h/2)));
-      el.style.left=(right? w-42 : 42)+'px'; el.style.top=ty+'px';
-      el.innerHTML=`<div class="ar-arrow">${right?'▶':'◀'}</div><div class="ar-tag">${it.name}${below?' (abaixo)':''}</div>`;
+      const right=p.front?p.x>w/2:daz>0;
+      const ty=Math.max(120,Math.min(h-120,h/2-(dalt/45)*(h/2)));
+      el.root.style.left=(right?w-42:42)+'px'; el.root.style.top=ty+'px';
+      if(el.mode!=='arrow'){
+        el.ring.style.display='none'; el.arrow.style.display='block'; el.mode='arrow';
+      }
+      el.arrow.textContent=right?'▶':'◀';
+      el.tag.textContent=it.name+(below?' (abaixo)':'');
     }
-    ov.appendChild(el);
   });
-  set('ar-sub', anyView?'Astro no visor · centralize na mira':'Gire seguindo as setas');
+  set('ar-sub',anyView?'Astro no visor · centralize na mira':'Gire seguindo as setas');
 }
-function compassLetter(h){ const d=['N','NE','L','SE','S','SO','O','NO']; return d[Math.round(h/45)%8]; }
+function compassLetter(h){const d=['N','NE','L','SE','S','SO','O','NO'];return d[Math.round(h/45)%8];}
 function moonEmoji(phase,illum){
-  if(illum<0.08) return '🌑'; if(illum>0.92) return '🌕';
-  if(phase<0.5) return illum<0.5?'🌒':'🌔';
+  if(illum<0.08)return '🌑'; if(illum>0.92)return '🌕';
+  if(phase<0.5)return illum<0.5?'🌒':'🌔';
   return illum<0.5?'🌘':'🌖';
 }
 function closeAR(){
   arActive=false;
-  if(arRAF) cancelAnimationFrame(arRAF);
-  window.removeEventListener('deviceorientationabsolute', onOrient, true);
-  window.removeEventListener('deviceorientation', onOrient, true);
-  if(arStream){ arStream.getTracks().forEach(t=>t.stop()); arStream=null; }
-  if(document.getElementById('seg-ar').classList.contains('active')) setMode('map');
+  if(arRAF){cancelAnimationFrame(arRAF);arRAF=null;}
+  window.removeEventListener('deviceorientationabsolute',onOrient,true);
+  window.removeEventListener('deviceorientation',onOrient,true);
+  if(arStream){arStream.getTracks().forEach(t=>t.stop());arStream=null;}
+  const video=document.getElementById('ar-video');
+  if(video) video.srcObject=null;
+  orientFilter.ready=false;
+  if(document.getElementById('seg-ar').classList.contains('active'))setMode('map');
 }
 
 /* ======================================================================
