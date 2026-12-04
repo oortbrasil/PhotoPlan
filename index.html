@@ -193,9 +193,9 @@
   #ar video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #ar-overlay{ position:absolute; inset:0; overflow:hidden; }
   .ar-target{
-    position:absolute; transform:translate(-50%,-50%); transition:opacity .2s;
+    position:absolute; transform:translate(-50%,-50%); transition:opacity .18s;
     display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none;
-    text-shadow:0 1px 4px #000;
+    text-shadow:0 1px 4px #000; max-width:180px;
   }
   .ar-ring{
     width:64px; height:64px; border-radius:50%; display:flex; align-items:center; justify-content:center;
@@ -203,12 +203,16 @@
   }
   .ar-ring.moon{ border:3px solid var(--moon); }
   .ar-ring.sun{ border:3px solid var(--sun); box-shadow:0 0 22px 4px rgba(255,138,61,.55), inset 0 0 12px rgba(0,0,0,.4); }
-  .ar-tag{ font-family:'Space Grotesk'; font-weight:600; font-size:12px; background:rgba(0,0,0,.62); padding:3px 8px; border-radius:8px; white-space:nowrap; }
+  .ar-tag{
+    font-family:'Space Grotesk'; font-weight:600; font-size:11.5px;
+    background:rgba(0,0,0,.68); padding:3px 8px; border-radius:8px;
+    white-space:nowrap; text-align:center;
+  }
   .ar-arrow{ font-size:22px; }
   #ar-hud{
-    position:absolute; top:calc(66px + var(--safe-t)); left:50%; transform:translateX(-50%);
-    background:rgba(10,13,20,.68); backdrop-filter:blur(10px); border:1px solid var(--line);
-    padding:8px 16px; border-radius:14px; text-align:center; z-index:5; max-width:90vw;
+    position:absolute; top:calc(68px + var(--safe-t)); left:50%; transform:translateX(-50%);
+    background:rgba(10,13,20,.72); backdrop-filter:blur(10px); border:1px solid var(--line);
+    padding:8px 16px; border-radius:14px; text-align:center; z-index:5; max-width:92vw;
   }
   #ar-hud .heading{ font-family:'Space Grotesk'; font-weight:700; font-size:21px; font-variant-numeric:tabular-nums; }
   #ar-hud .heading small{ font-size:12px; color:var(--muted); }
@@ -440,16 +444,16 @@
       <div class="grid2">
         <div class="card"><div class="k"><span class="dot moon"></span>Azimute</div><div class="v"><span id="c-maz">–</span><small>°</small></div></div>
         <div class="card"><div class="k">Altitude</div><div class="v"><span id="c-malt">–</span><small>°</small></div></div>
-        <div class="card"><div class="k">Nascer</div><div class="v" id="c-mrise" style="font-size:16px">–</div></div>
-        <div class="card"><div class="k">Pôr</div><div class="v" id="c-mset" style="font-size:16px">–</div></div>
+        <div class="card"><div class="k">Nascer</div><div class="v" id="c-mrise" style="font-size:15px">–</div></div>
+        <div class="card"><div class="k">Pôr</div><div class="v" id="c-mset" style="font-size:15px">–</div></div>
       </div>
 
       <div class="section-label">Sol</div>
       <div class="grid2">
         <div class="card"><div class="k"><span class="dot sun"></span>Azimute</div><div class="v"><span id="c-saz">–</span><small>°</small></div></div>
         <div class="card"><div class="k">Altitude</div><div class="v"><span id="c-salt">–</span><small>°</small></div></div>
-        <div class="card"><div class="k">Nascer</div><div class="v" id="c-srise" style="font-size:16px">–</div></div>
-        <div class="card"><div class="k">Pôr</div><div class="v" id="c-sset" style="font-size:16px">–</div></div>
+        <div class="card"><div class="k">Nascer</div><div class="v" id="c-srise" style="font-size:15px">–</div></div>
+        <div class="card"><div class="k">Pôr</div><div class="v" id="c-sset" style="font-size:15px">–</div></div>
       </div>
 
       <div class="section-label">Ajustes</div>
@@ -580,7 +584,7 @@ const state = {
 
 /* ---------- MAPA ---------- */
 const map = L.map('map', { zoomControl:false, attributionControl:true })
-  .setView([-15.79, -47.88], 4); // Visão inicial neutra até o GPS responder
+  .setView([-15.79, -47.88], 4);
 L.control.zoom({ position:'bottomright' }).addTo(map);
 
 const layers = {
@@ -608,7 +612,6 @@ const targetIcon = L.divIcon({ className:'', html:'<div class="pin">🎯</div>',
 const camIcon    = L.divIcon({ className:'', html:'<div class="pin">📷</div>', iconSize:[30,30], iconAnchor:[15,26] });
 
 /* ---------- COORDENADA DE REFERÊNCIA ---------- */
-// Prioridade: Observador no mapa -> GPS atual -> Alvo -> Centro do mapa
 function getReferenceCoords(preferGPS = false){
   if(preferGPS && state.gps) return { lat: state.gps.lat, lng: state.gps.lng, src: 'GPS' };
   if(state.observer){
@@ -622,6 +625,20 @@ function getReferenceCoords(preferGPS = false){
   }
   const c = map.getCenter();
   return { lat: c.lat, lng: c.lng, src: 'Mapa' };
+}
+
+/* ---------- FORMATAÇÃO DE EVENTO LUNAR COM DIA RELATIVO ---------- */
+function fmtMoonEvent(dateObj, refDate){
+  if(!dateObj) return '—';
+  const hm = dateObj.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const sameDay = dateObj.toDateString() === refDate.toDateString();
+  if(sameDay) return hm;
+  const dA = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+  const dB = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+  const diffDays = Math.round((dA - dB) / 86400000);
+  if(diffDays === 1) return `${hm} (+1d)`;
+  if(diffDays === -1) return `${hm} (-1d)`;
+  return `${hm} (${dateObj.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})})`;
 }
 
 /* ---------- CÁLCULOS ---------- */
@@ -705,11 +722,11 @@ function getCss(v){ return getComputedStyle(document.documentElement).getPropert
 
 /* ---------- RENDER INFO ---------- */
 function renderInfo(){
-  const m=state.moon, s=state.sun;
+  const m=state.moon, s=state.sun, refDate=state.when;
   set('p-phase',(m.illum*100).toFixed(0)); set('p-maz',m.az.toFixed(0)); set('p-malt',m.alt.toFixed(0));
   set('p-dist', state.dist!=null? state.dist.toFixed(1):'–');
   set('c-maz',m.az.toFixed(1)); set('c-malt',m.alt.toFixed(1));
-  set('c-mrise',fmtTime(m.rise)); set('c-mset',fmtTime(m.set));
+  set('c-mrise',fmtMoonEvent(m.rise, refDate)); set('c-mset',fmtMoonEvent(m.set, refDate));
   set('c-saz',s.az.toFixed(1)); set('c-salt',s.alt.toFixed(1));
   set('c-srise',fmtTime(s.rise)); set('c-sset',fmtTime(s.set));
   drawMoonGlyph();
@@ -914,24 +931,20 @@ function getScreenAngle(){
   return 0;
 }
 
-// Constrói matriz de rotação (Mundo ENU: X=Leste, Y=Norte, Z=Cima -> Dispositivo)
 function applyOrientationMatrix(alphaDeg,betaDeg,gammaDeg){
   const a=alphaDeg*DEG, b=betaDeg*DEG, g=gammaDeg*DEG;
   const cA=Math.cos(a), sA=Math.sin(a), cB=Math.cos(b), sB=Math.sin(b), cG=Math.cos(g), sG=Math.sin(g);
 
-  // Matriz padrão W3C DeviceOrientation (Z-X'-Y'' intrínseco -> dispositivo para mundo ENU)
   let r00 = cA*cG - sA*sB*sG, r01 = -cB*sA, r02 = cA*sG + cG*sA*sB;
   let r10 = cG*sA + cA*sB*sG, r11 =  cA*cB, r12 = sA*sG - cA*cG*sB;
   let r20 = -cB*sG,           r21 =  sB,    r22 = cB*cG;
 
-  // Compensação da rotação da tela (portrait vs landscape)
   const scr = -getScreenAngle() * DEG;
   const cS = Math.cos(scr), sS = Math.sin(scr);
   R[0] = r00*cS + r01*sS;  R[1] = -r00*sS + r01*cS;  R[2] = r02;
   R[3] = r10*cS + r11*sS;  R[4] = -r10*sS + r11*cS;  R[5] = r12;
   R[6] = r20*cS + r21*sS;  R[7] = -r20*sS + r21*cS;  R[8] = r22;
 
-  // Eixo óptico da câmera traseira = -Z do dispositivo
   const ex = -R[2], ny = -R[5], up = -R[8];
   camDir.az = (Math.atan2(ex, ny) * 180 / Math.PI + 360) % 360;
   camDir.alt = Math.asin(Math.max(-1, Math.min(1, up))) * 180 / Math.PI;
@@ -940,7 +953,6 @@ function applyOrientationMatrix(alphaDeg,betaDeg,gammaDeg){
 }
 
 async function startAR(){
-  // 1. Pede GPS imediatamente para calcular o céu exato do local atual
   updateARGPSLabel();
   requestGPS(false);
   if('geolocation' in navigator && gpsWatchId == null){
@@ -956,7 +968,6 @@ async function startAR(){
     );
   }
 
-  // 2. Pede permissão de orientação no iOS
   try{
     if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
       const permission=await DeviceOrientationEvent.requestPermission();
@@ -964,7 +975,6 @@ async function startAR(){
     }
   }catch(_){ toast('Não foi possível acessar os sensores'); return; }
 
-  // 3. Abre a câmera traseira
   try{
     arStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
     const video=document.getElementById('ar-video');
@@ -990,8 +1000,6 @@ function onOrient(e){
   if(e.type==='deviceorientation'&&absoluteSeen&&e.webkitCompassHeading==null) return;
 
   if(e.webkitCompassHeading!=null){
-    // iOS: webkitCompassHeading é sentido horário a partir do Norte (0=N, 90=E).
-    // O padrão W3C alpha é anti-horário (0=N, 270=E), portanto alpha = 360 - heading.
     alphaDeg = 360 - e.webkitCompassHeading;
   } else if(e.alpha!=null){
     alphaDeg = e.alpha;
@@ -1008,28 +1016,33 @@ function loopAR(){
   arRAF=requestAnimationFrame(loopAR);
 }
 
-// FOV de câmera grande-angular típica (~66° no lado maior, ~52° no lado menor)
 function project(az,alt){
   const w=window.innerWidth, h=window.innerHeight;
   const azr=az*DEG, altr=alt*DEG;
-  // Vetor unitário do astro no mundo ENU (X=Leste, Y=Norte, Z=Cima)
   const wx=Math.cos(altr)*Math.sin(azr);
   const wy=Math.cos(altr)*Math.cos(azr);
   const wz=Math.sin(altr);
 
-  // Transforma para o referencial do dispositivo (R transposta)
   const dx=R[0]*wx + R[3]*wy + R[6]*wz;
   const dy=R[1]*wx + R[4]*wy + R[7]*wz;
   const dz=R[2]*wx + R[5]*wy + R[8]*wz;
 
   const front = dz < -0.02;
   const majorDim = Math.max(w, h);
-  const MAJOR_FOV = 66; // graus no eixo maior do sensor
+  const MAJOR_FOV = 66;
   const f = (majorDim / 2) / Math.tan((MAJOR_FOV * DEG) / 2);
   const denom = Math.max(0.02, -dz);
-  const x = w/2 + f * (dx / denom);
-  const y = h/2 - f * (dy / denom);
-  return { x, y, front, inView: front && x>=0 && x<=w && y>=0 && y<=h };
+  const rawX = w/2 + f * (dx / denom);
+  const rawY = h/2 - f * (dy / denom);
+
+  const padX = 88;
+  const padTop = 128;
+  const padBot = 92;
+  const x = Math.max(padX, Math.min(w - padX, rawX));
+  const y = Math.max(padTop, Math.min(h - padBot, rawY));
+  const inView = front && rawX >= 0 && rawX <= w && rawY >= 0 && rawY <= h;
+
+  return { x, y, rawX, rawY, front, inView };
 }
 
 const arElements={};
@@ -1061,9 +1074,9 @@ function updateARTargets(){
   ];
   let anyView=false;
   items.forEach(it=>{
-    const el=arElements[it.key],p=project(it.az,it.alt),below=it.alt<0;
+    const el=arElements[it.key],p=project(it.az,it.alt),isBelow=it.alt<0;
     el.root.style.visibility='visible';
-    el.below.style.display=below?'block':'none';
+    el.below.style.display=isBelow?'block':'none';
     if(p.inView){
       anyView=true;
       el.root.style.left=p.x+'px'; el.root.style.top=p.y+'px';
@@ -1071,18 +1084,18 @@ function updateARTargets(){
         el.ring.style.display='flex'; el.arrow.style.display='none'; el.mode='target';
       }
       if(el.ring.textContent!==it.emo) el.ring.textContent=it.emo;
-      el.tag.textContent=`${it.name} · ${it.alt.toFixed(1)}° alt · ${it.az.toFixed(1)}°`;
+      el.tag.textContent=`${it.name} · ${it.alt.toFixed(1)}° alt · ${it.az.toFixed(0)}° az`;
     }else{
       let daz=it.az-heading; while(daz>180)daz-=360; while(daz<-180)daz+=360;
       const dalt=it.alt-devicePitch;
-      const right=p.front?p.x>w/2:daz>0;
-      const ty=Math.max(140,Math.min(h-120,h/2-(dalt/45)*(h/2)));
-      el.root.style.left=(right?w-42:42)+'px'; el.root.style.top=ty+'px';
+      const right=p.front?p.rawX>w/2:daz>0;
+      const ty=Math.max(145,Math.min(h-115,h/2-(dalt/45)*(h/2)));
+      el.root.style.left=(right?w-76:76)+'px'; el.root.style.top=ty+'px';
       if(el.mode!=='arrow'){
         el.ring.style.display='none'; el.arrow.style.display='block'; el.mode='arrow';
       }
       el.arrow.textContent=right?'▶':'◀';
-      el.tag.textContent=it.name+(below?' (abaixo)':'');
+      el.tag.textContent=`${it.name} · ${it.alt.toFixed(0)}° alt · ${it.az.toFixed(0)}° az`;
     }
   });
   set('ar-sub',anyView?'Astro no visor · centralize na mira':'Gire seguindo as setas');
@@ -1433,10 +1446,8 @@ function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 /* ---------- INIT ---------- */
 loadFromHash();
 if(!location.hash){
-  // Inicia buscando o GPS real do usuário em qualquer lugar do mundo
   requestGPS(true).then(gps=>{
     if(!gps){
-      // Fallback caso o usuário recuse GPS inicialmente
       computeCelestial();
       toast('Toque no mapa para marcar um alvo ou ative o GPS');
     }
