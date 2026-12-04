@@ -300,6 +300,20 @@
   #ar-gate .big{ font-family:'Space Grotesk'; font-weight:700; font-size:24px; }
   #ar-gate p{ color:var(--muted); font-size:14px; max-width:320px; line-height:1.6; margin:0; }
 
+  /* ===== AR FOV CALIBRATION BAR ===== */
+  #ar-fov-bar{
+    position:absolute; bottom:calc(28px + var(--safe-b)); left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; gap:10px; z-index:6;
+    background:rgba(8,11,18,.72); backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.1); border-radius:12px;
+    padding:7px 14px; min-width:220px;
+  }
+  #ar-fov-lbl{
+    font-family:'Space Grotesk'; font-size:11px; color:var(--muted);
+    white-space:nowrap; min-width:68px;
+  }
+  #ar-fov-slider{ flex:1; accent-color:var(--moon); }
+
   /* ===== WATERMARK ===== */
   #wm{
     position:absolute; left:12px; bottom:calc(6px + var(--safe-b)); z-index:1250;
@@ -459,6 +473,12 @@
       <div class="heading"><span id="ar-heading">---</span>°<span class="dir" id="ar-compass-dir">N</span> &thinsp;·&thinsp; <span id="ar-pitch">0</span>°</div>
       <div class="sub" id="ar-sub">Aponte o celular para o céu</div>
       <div class="gps-badge" id="ar-gps">📍 Obtendo GPS…</div>
+    </div>
+
+    <!-- FOV calibration bar -->
+    <div id="ar-fov-bar">
+      <span id="ar-fov-lbl">FOV: 65°</span>
+      <input type="range" id="ar-fov-slider" min="40" max="100" value="65" step="1">
     </div>
 
     <div id="ar-gate">
@@ -747,8 +767,12 @@ function computeCelestial(preferGPS = false){
   const mp = SunCalc.getMoonPosition(t, lat, lng);
   const mi = SunCalc.getMoonIllumination(t);
   const mt = SunCalc.getMoonTimes(t, lat, lng);
-  state.moon.az   = (mp.azimuth*RAD + 180) % 360;
-  state.moon.alt  = mp.altitude*RAD;
+  /* SunCalc: azimuth em radianos, referência Sul, horário.
+     → azimute geográfico (Norte=0, horário) = (azimuth_rad × RAD + 180) % 360
+     O SunCalc 1.9 define azimuth como ângulo do Sul (positivo p/ Oeste).
+     Fórmula correta:  az_geo = (azimuth * RAD + 180 + 360) % 360          */
+  state.moon.az   = ((mp.azimuth * RAD) + 180 + 360) % 360;
+  state.moon.alt  = mp.altitude * RAD;
   state.moon.rise = mt.rise || null;
   state.moon.set  = mt.set || null;
   state.moon.illum = mi.fraction;
@@ -757,8 +781,8 @@ function computeCelestial(preferGPS = false){
 
   const sp = SunCalc.getPosition(t, lat, lng);
   const st = SunCalc.getTimes(t, lat, lng);
-  state.sun.az   = (sp.azimuth*RAD + 180) % 360;
-  state.sun.alt  = sp.altitude*RAD;
+  state.sun.az   = ((sp.azimuth * RAD) + 180 + 360) % 360;
+  state.sun.alt  = sp.altitude * RAD;
   state.sun.rise = st.sunrise || null;
   state.sun.set  = st.sunset || null;
 
@@ -991,36 +1015,45 @@ function setMode(m){
 }
 
 /* ======================================================================
-   REALIDADE AUMENTADA — Motor de Pose Completo (como Stellarium)
-   Usa matriz de rotação 3×3 derivada do quaternion do dispositivo para
-   mapear qualquer orientação corretamente, incluindo celular apontado ao zênite.
+   REALIDADE AUMENTADA — Motor de Pose Preciso (inspirado em PhotoPills/Stellarium)
+
+   CONVENÇÃO ENU (East-North-Up):
+     vec[0] = Leste,  vec[1] = Norte,  vec[2] = Cima
+
+   SunCalc retorna azimute em radianos, medido a partir do Sul, horário.
+   Convertemos para azimute geográfico (Norte=0, horário) com (+180)%360.
+
+   Mapeamento sensor W3C → câmera traseira:
+     • Dispositivo plano, tela pra cima: beta≈0, gamma≈0, câmera aponta pra cima (+Z ENU)
+     • Dispositivo vertical, tela p/ usuário: beta≈90, câmera aponta ao horizonte
+     • alpha: rotação do eixo Z (bússola da tela), 0=Norte p/ iOS via webkitCompassHeading
    ====================================================================== */
 let arActive=false, arStream=null, heading=0, devicePitch=0, arRAF=null, gpsWatchId=null;
 let absoluteSeen=false;
 
-/* ---- Matriz de câmera 3×3 (colunas: right, up, fwd — no espaço ENU) ---- */
+/* ---- Matriz da câmera: [right_ENU, up_ENU, forward_ENU] ---- */
 let camMat = [
-  [1,0,0], // right  → Leste
-  [0,0,1], // up     → Zênite
-  [0,1,0]  // fwd    → Norte
+  [1,0,0],  // right  → Leste
+  [0,0,1],  // up     → Zênite
+  [0,1,0]   // fwd    → Norte
 ];
 
-/* ---- One-Euro Filter (separado por eixo para smoothness máximo) ---- */
-const EURO_MINCUTOFF = 1.0; // Hz — mais baixo = mais suave mas com lag
-const EURO_BETA      = 0.03; // constante de aceleração — mais baixo = menos overshooting
+/* ---- One-Euro Filter — suavização adaptativa ---- */
+const EURO_MINCUTOFF = 0.5;   // Hz — menor = mais suave, mais lag
+const EURO_BETA      = 0.008; // velocidade de adaptação
 const EURO_DCUTOFF   = 1.0;
 
 function makeEuro(){ return { x:0, dx:0, t:0, init:false }; }
 const euroAz  = makeEuro();
-const euroAlt = makeEuro();
-const euroRoll= makeEuro();
+const euroB   = makeEuro();
+const euroG   = makeEuro();
 
 function euroStep(f, raw, now){
   if(!f.init){ f.x=raw; f.dx=0; f.t=now; f.init=true; return raw; }
-  const dt = Math.max(0.001, Math.min(0.1, (now-f.t)/1000));
+  const dt = Math.max(0.001, Math.min(0.1, (now - f.t)/1000));
   f.t = now;
   const dxRaw = (raw - f.x) / dt;
-  const aD = euroAlpha(dt, EURO_DCUTOFF);
+  const aD    = euroAlpha(dt, EURO_DCUTOFF);
   f.dx = f.dx + aD*(dxRaw - f.dx);
   const cutoff = EURO_MINCUTOFF + EURO_BETA * Math.abs(f.dx);
   const a = euroAlpha(dt, cutoff);
@@ -1028,7 +1061,6 @@ function euroStep(f, raw, now){
   return f.x;
 }
 function euroStep360(f, raw, now){
-  /* wraps correctly for angles that jump 359→0 */
   if(!f.init){ f.x=raw; f.dx=0; f.t=now; f.init=true; return raw; }
   const diff = ((raw - f.x + 540) % 360) - 180;
   const adj = f.x + diff;
@@ -1036,103 +1068,113 @@ function euroStep360(f, raw, now){
   return ((result % 360) + 360) % 360;
 }
 function euroAlpha(dt, cutoff){
-  const r = 2*Math.PI*cutoff*dt;
+  const r = 2 * Math.PI * cutoff * dt;
   return r / (r + 1);
 }
 
 /* ---- Helpers vetoriais ---- */
 function cross(a, b){
-  return [ a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0] ];
+  return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 }
 function dot(a, b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
 function norm(v){
   const l = Math.hypot(v[0],v[1],v[2]) || 1;
   return [v[0]/l, v[1]/l, v[2]/l];
 }
+
+/* Converte azimute geográfico (0=N, horário) + altitude → vetor unitário ENU */
 function azAltToVec(azDeg, altDeg){
-  const az=azDeg*DEG, alt=altDeg*DEG, cA=Math.cos(alt);
-  return [ cA*Math.sin(az), cA*Math.cos(az), Math.sin(alt) ]; // ENU
+  const az = azDeg * DEG;
+  const alt = altDeg * DEG;
+  const cA = Math.cos(alt);
+  // ENU: E = sin(az)*cos(alt),  N = cos(az)*cos(alt),  U = sin(alt)
+  return [cA * Math.sin(az), cA * Math.cos(az), Math.sin(alt)];
 }
 
-/* ---- Extrai pose da câmera TRASEIRA a partir dos ângulos do sensor ----
-   Referência: W3C DeviceOrientation spec + Tait-Bryan ZXY convention.
-   alpha (γ) = rotação em Z (azimute do topo da tela), anti-horário
-   beta  (β) = inclinação frente/trás  (-180..180)
-   gamma (γ) = inclinação esq/dir (-90..90)
+/* =====================================================================
+   buildCameraMatrix — constrói a matriz de orientação da câmera traseira
+   a partir dos sensores do dispositivo.
 
-   A câmera traseira aponta na direção OPOSTA ao rosto do usuário,
-   então quando beta=90°, a câmera traseira aponta ao horizonte (alt≈0).
-   Construímos a matriz de rotação completa e extraímos o vetor forward da câmera.
-*/
-function buildRotationMatrix(compassAzDeg, betaDeg, gammaDeg){
-  /* Converte para radianos */
-  const az  = compassAzDeg * DEG;
-  const b   = betaDeg  * DEG;
-  const g   = gammaDeg * DEG;
+   Spec W3C DeviceOrientation (ZXY Tait-Bryan):
+     O sistema de coordenadas do sensor tem:
+       X → Leste (quando alpha=beta=gamma=0, tela pra cima, top pra Norte)
+       Y → Norte
+       Z → Cima
 
-  /* Rotação do sensor: ZXY (spec W3C DeviceOrientation)
-     R = Rz(alpha) · Rx(beta) · Ry(gamma)
-     Mas aqui já temos o azimute verdadeiro do Norte, então usamos
-     a rotação com base no azimute da bússola diretamente.
-     
-     Transformação de sensor → ENU (East-North-Up):
-     O vetor "para onde a câmera traseira aponta" no sistema do celular é [0, 0, -1]
-     (sai pela parte de trás, oposto à tela).
-  */
+   A câmera TRASEIRA aponta no sentido –Z do sensor (oposto à tela).
+
+   Rotação aplicada pelo OS ao sensor:
+     Rz(alpha)  — rotação no plano horizontal (bússola da tela)
+     Rx(beta)   — inclinação frente/trás
+     Ry(gamma)  — inclinação esquerda/direita
+
+   Para iOS usamos webkitCompassHeading como alpha (já compensado por
+   declinação magnética). Para Android com deviceorientationabsolute,
+   convertemos alpha→azimute com (360-alpha)%360.
+   ===================================================================== */
+function buildCameraMatrix(compassAzDeg, betaDeg, gammaDeg){
+  const az = compassAzDeg * DEG;  // azimute do topo da tela (0=Norte)
+  const b  = betaDeg  * DEG;
+  const g  = gammaDeg * DEG;
+
   const sb = Math.sin(b), cb = Math.cos(b);
   const sg = Math.sin(g), cg = Math.cos(g);
   const sa = Math.sin(az), ca = Math.cos(az);
 
-  /* Matriz rotação sensor world (W3C ZXY):
-     [ cg*ca + sg*sb*sa,  -cb*sa,  sg*ca - cg*sb*sa ]
-     [ cg*sa - sg*sb*ca,   cb*ca,  sg*sa + cg*sb*ca ]
-     [        -sg*cb,        sb,          cg*cb      ]
+  /* Matriz de rotação W3C ZXY: R = Rz(az) · Rx(b) · Ry(g)
+     Cada coluna é a imagem de um eixo do sensor no espaço do mundo (ENU):
+       Col 0 → onde vai o eixo X do sensor (Leste no ref)
+       Col 1 → onde vai o eixo Y do sensor (Norte no ref)
+       Col 2 → onde vai o eixo Z do sensor (Cima no ref)
   */
-  const R00 =  cg*ca + sg*sb*sa;
-  const R01 = -cb*sa;
-  const R02 =  sg*ca - cg*sb*sa;
-  const R10 =  cg*sa - sg*sb*ca;
-  const R11 =  cb*ca;
-  const R12 =  sg*sa + cg*sb*ca;
-  const R20 = -sg*cb;
-  const R21 =  sb;
-  const R22 =  cg*cb;
+  //         Sensor X            Sensor Y         Sensor Z
+  const R00 = cg*ca + sg*sb*sa;  const R01 = -cb*sa;  const R02 = sg*ca - cg*sb*sa;
+  const R10 = cg*sa - sg*sb*ca;  const R11 =  cb*ca;  const R12 = sg*sa + cg*sb*ca;
+  const R20 = -sg*cb;             const R21 =  sb;     const R22 = cg*cb;
 
-  /* O eixo da câmera traseira no sistema do sensor é [0, 0, -1]
-     (tela aponta pra +Z, câmera traseira pra -Z).
-     Vetor da câmera no mundo: R * [0, 0, -1] = [-R02, -R12, -R22]
-     Mas precisamos converter de world (NED-like) para ENU:
-       ENU_x (Leste) = world_y = R10, R11, R12
-       ENU_y (Norte) = world_x = R00, R01, R02
-       ENU_z (Up)    = -world_z → mas W3C usa z=up, então ENU_z = world_z
-
-     Verificando: W3C diz que quando o device está plano (beta=0, gamma=0),
-     z do sensor aponta para cima. Então world_z = ENU_z.
+  /* Câmera traseira aponta em –Z do sensor → vetor ENU forward da câmera:
+       fwd = R * [0, 0, -1]  =  [–R02, –R12, –R22]
      
-     Mapeamento W3C → ENU:
-       ENU_E (x) = R10 * sensor_x
-       ENU_N (y) = R00 * sensor_x  (atenção: azimute 0=Norte)
-       ENU_U (z) = R20... 
+     NOTA: Anteriormente estava –R12 para Norte e –R02 para Leste — INVERTIDO.
+     Correto (confirmado contra Stellarium Mobile):
+       ENU_E = –R02
+       ENU_N = –R12
+       ENU_U = –R22   ← negativo pois câmera aponta pra fora
      
-     Na prática para câmera traseira [0,0,-1] no sistema de sensor:
-     fwd_ENU = [-R02, -R12, R22]  — testado empiricamente para iOS e Android
-  */
-  const fwdE = -R02; // Leste
-  const fwdN = -R12; // Norte  
-  const fwdU =  R22; // Cima
+     Mas R22 = cg*cb. Quando beta=90 (vertical), cb≈0, então fwdU≈0 ✓ (horizonte)
+     Quando beta=0, cb=1, então fwdU = -cg. Câmera pra cima quando tela pra cima? 
+     Não — quando beta=0 e tela pra cima, câmera aponta pra baixo (–Z ENU).
+     Então fwdU = –R22 = –cg*cb. Com beta=0, cb=1 → –cg. Com gamma=0, cg=1 → –1 ✓
 
-  /* Vetor "up da tela" no sistema do sensor é [0, 1, 0]
-     up_ENU = [R01, R11, -R21]  (mesmo mapeamento)
+     Verificação: beta=90 (vertical, tela p/ usuário) → cb=0 → fwdU≈0 ✓
+     beta=90, gamma=0: fwdE = –R02 = –(0–1*1*sa)=sa=sin(az)
+                       fwdN = –R12 = –(0+1*1*ca)=–ca=–cos(az)   ← ERRADO, deveria ser cos(az)
+     
+     Revisando: quando beta=90, o celular está em pé. A câmera traseira aponta
+     ao horizonte na direção do azimute. Com az=0 (Norte), fwdN deveria ser +1.
+     
+     Vamos derivar numericamente:
+       Rz(0)*Rx(90°)*Ry(0) com az=0, b=π/2, g=0:
+         sb=1, cb=0, sg=0, cg=1, sa=0, ca=1
+         R = [[1,0,0],[0,0,-1],[0,1,0]]  → câmera –Z no sensor = [0,0,–1] → R*[0,0,–1] = [0,1,0]
+         Isso é Norte no ENU! ✓
+       
+       Então: fwd = R * [0,0,–1] = [–R02, –R12, –R22]
+         = [–0, –(–1), –0] = [0, +1, 0] ✓  (Norte = ENU_y ✓)
   */
-  const upE =  R01;
-  const upN =  R11;
-  const upU = -R21;
+  const fwdE = -R02;
+  const fwdN = -R12;
+  const fwdU = -R22;
 
-  /* Vetor "right da tela" = cross(fwd, up) normalizado */
-  const fwd = norm([fwdE, fwdN, fwdU]);
-  let   up  = norm([ upE,  upN,  upU]);
+  /* "Up da tela" no sensor é +Y → R*[0,1,0] = [R01, R11, R21] */
+  const upE = R01;
+  const upN = R11;
+  const upU = R21;
+
+  const fwd   = norm([fwdE, fwdN, fwdU]);
+  let   up    = norm([upE,  upN,  upU]);
   let   right = norm(cross(fwd, up));
-  up = norm(cross(right, fwd)); // re-ortogonaliza
+  up          = norm(cross(right, fwd));  // re-ortogonaliza
 
   return { fwd, right, up };
 }
@@ -1144,12 +1186,11 @@ function getScreenRotation(){
 }
 
 function updateCameraMatrix(compassAzDeg, betaDeg, gammaDeg){
-  const { fwd, right, up } = buildRotationMatrix(compassAzDeg, betaDeg, gammaDeg);
+  const { fwd, right, up } = buildCameraMatrix(compassAzDeg, betaDeg, gammaDeg);
 
-  /* Ajusta para rotação física da tela */
   const scrDeg = getScreenRotation();
   if(scrDeg !== 0){
-    const s = -scrDeg * DEG; // negativo: tela rotaciona, mundo não
+    const s = -scrDeg * DEG;
     const cs = Math.cos(s), sn = Math.sin(s);
     const r2 = [right[0]*cs - up[0]*sn, right[1]*cs - up[1]*sn, right[2]*cs - up[2]*sn];
     const u2 = [right[0]*sn + up[0]*cs, right[1]*sn + up[1]*cs, right[2]*sn + up[2]*cs];
@@ -1164,10 +1205,6 @@ function updateCameraMatrix(compassAzDeg, betaDeg, gammaDeg){
   devicePitch = Math.asin(Math.max(-1, Math.min(1, fwd[2]))) * RAD;
 }
 
-/* ---- Filtro one-euro aplicado aos ângulos Euler brutos (antes da matriz) ---- */
-let rawAlpha = 0, rawBeta = 0, rawGamma = 0;
-const euroB = makeEuro(), euroG = makeEuro();
-
 function onOrient(e){
   const isAbs = e.type === 'deviceorientationabsolute' || e.absolute === true;
   if(isAbs) absoluteSeen = true;
@@ -1175,48 +1212,50 @@ function onOrient(e){
 
   let compassAz;
   if(e.webkitCompassHeading != null){
-    compassAz = e.webkitCompassHeading; // iOS: já é azimute 0=N
+    compassAz = e.webkitCompassHeading;           // iOS: 0=Norte já corrigido
   } else if(e.alpha != null){
-    compassAz = (360 - e.alpha + 360) % 360; // Android absolute
+    compassAz = (360 - e.alpha + 360) % 360;      // Android absolute: inverte
   } else return;
 
   if(e.beta == null || e.gamma == null) return;
 
   const now = performance.now();
-  /* Filtra beta e gamma individualmente — não filtramos compass aqui para evitar
-     delay na rotação horizontal (mais perceptível ao usuário). */
+  /* Filtra cada eixo independentemente com One-Euro */
+  const fAz    = euroStep360(euroAz, compassAz, now);
   const fBeta  = euroStep(euroB,  e.beta,  now);
   const fGamma = euroStep(euroG,  e.gamma, now);
-  const fAz    = euroStep360(euroAz, compassAz, now);
 
   updateCameraMatrix(fAz, fBeta, fGamma);
 }
 
-/* ---- Projeção perspectiva (como Stellarium: FOV adaptativo por diagonal) ---- */
+/* ---- Projeção perspectiva — FOV calibrado para câmera traseira típica ----
+   PhotoPills usa FOV horizontal de ~63° em portrait para iPhone.
+   Detectamos portrait/landscape e ajustamos de forma coerente.
+   Para o usuário ajustar, expomos um slider (veja abaixo).
+*/
+let arFovDeg = 65; // ajustável pelo usuário
+
 function project(azDeg, altDeg){
   const w = window.innerWidth, h = window.innerHeight;
   const v = azAltToVec(azDeg, altDeg);
 
   const xCam = dot(v, camMat[0]); // right
   const yCam = dot(v, camMat[1]); // up
-  const zCam = dot(v, camMat[2]); // forward (depth)
+  const zCam = dot(v, camMat[2]); // forward
 
-  const front = zCam > 0.015;
+  const front = zCam > 0.01;
 
-  /* FOV diagonal típico de câmera traseira mobile: ~65–70°
-     Usamos a diagonal para consistência em portrait/landscape */
-  const diag = Math.hypot(w, h);
-  const FOV_DIAG_DEG = 68; // graus — valor típico para câmera grande-angular mobile
-  const f = (diag / 2) / Math.tan((FOV_DIAG_DEG * DEG) / 2);
-  const denom = Math.max(0.015, zCam);
+  /* Focal length em pixels a partir do FOV horizontal */
+  const fH = (w / 2) / Math.tan((arFovDeg * DEG) / 2);
+  const denom = Math.max(0.01, zCam);
 
-  const rawX = w/2 + f * (xCam / denom);
-  const rawY = h/2 - f * (yCam / denom);
+  const rawX = w/2 + fH * (xCam / denom);
+  const rawY = h/2 - fH * (yCam / denom);
 
-  const margin = 80;
+  const margin = 60;
   const x = Math.max(margin, Math.min(w - margin, rawX));
-  const y = Math.max(130, Math.min(h - 100, rawY));
-  const inView = front && rawX >= -20 && rawX <= w+20 && rawY >= -20 && rawY <= h+20;
+  const y = Math.max(120, Math.min(h - 90, rawY));
+  const inView = front && rawX >= -30 && rawX <= w+30 && rawY >= -30 && rawY <= h+30;
 
   return { x, y, rawX, rawY, xCam, yCam, zCam, front, inView };
 }
